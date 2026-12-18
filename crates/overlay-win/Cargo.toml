@@ -1,6 +1,6 @@
 [package]
 name = "overlay-win"
-description = "Win32 helpers for the on-screen overlay window of DBD Overlays: topmost, no-activate, click-through, frame removal, placement/monitor handling."
+description = "Win32 helpers for the on-screen overlay window of DBDCompanion: topmost, no-activate, click-through, frame removal, placement/monitor handling."
 edition.workspace = true
 version.workspace = true
 publish.workspace = true

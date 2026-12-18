@@ -1,4 +1,4 @@
-//! Win32 helpers for the on-screen overlay window of DBD Overlays.
+//! Win32 helpers for the on-screen overlay window of DBDCompanion.
 //!
 //! * [`geometry`] – pure, platform-independent placement logic (`resolve_placement`,
 //!   `clamp_to_visible`, `default_position`) and the types `Rect`, `MonitorInfo`, `Placement`.

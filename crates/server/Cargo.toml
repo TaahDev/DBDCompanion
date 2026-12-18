@@ -1,6 +1,6 @@
 [package]
 name = "server"
-description = "Local OBS server for DBD Overlays: embedded overlay pages, WebSocket live state, local action API (127.0.0.1 only)."
+description = "Local OBS server for DBDCompanion: embedded overlay pages, WebSocket live state, local action API (127.0.0.1 only)."
 edition.workspace = true
 version.workspace = true
 publish.workspace = true

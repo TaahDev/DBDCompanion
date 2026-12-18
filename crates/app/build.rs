@@ -9,8 +9,8 @@ fn main() {
     }
     let mut res = winresource::WindowsResource::new();
     res.set_icon("assets/app-icon.ico");
-    res.set("ProductName", "DBD Overlays");
-    res.set("FileDescription", "DBD Overlays - Streak counter");
+    res.set("ProductName", "DBDCompanion");
+    res.set("FileDescription", "DBDCompanion - Streak counter");
     if let Err(e) = res.compile() {
         println!("cargo:warning=could not embed the exe icon: {e}");
     }

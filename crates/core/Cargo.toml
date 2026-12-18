@@ -1,7 +1,7 @@
 [package]
 # Not called `core`: that would clash with Rust's built-in `core` crate.
 name = "dbd-core"
-description = "UI-free core of DBD Overlays: actions, stats reducer with undo, shared store, settings and atomic persistence."
+description = "UI-free core of DBDCompanion: actions, stats reducer with undo, shared store, settings and atomic persistence."
 edition.workspace = true
 version.workspace = true
 publish.workspace = true

@@ -1,4 +1,4 @@
-# Automated MVP check for dbd-overlays (Windows PowerShell 5.1).
+# Automated MVP check for dbdcompanion (Windows PowerShell 5.1).
 #
 # WARNING: this script BRIEFLY MOVES THE REAL MOUSE CURSOR and clicks/drags with SendInput
 # (a few seconds, the old cursor position is restored afterwards) and injects global
@@ -6,7 +6,7 @@
 # while it runs. It also shows a magenta/yellow "backdrop" window (topmost) for a few seconds.
 #
 # It never touches real user data: the app is started with DBD_OVERLAYS_DATA_DIR pointing to a
-# fresh directory below -OutDir (default %TEMP%\dbd-overlays-verify), with its own config.toml
+# fresh directory below -OutDir (default %TEMP%\dbdcompanion-verify), with its own config.toml
 # (hotkeys Ctrl+Alt+Shift+F5..F12 so that nothing collides with other programs, port -Port).
 # The real registry is not touched. Only processes started by this script are stopped.
 #
@@ -25,18 +25,18 @@
 #                a second start shows the window again; --minimized starts hidden
 # Screenshots (overlay region) land in -OutDir.
 #
-# Build first:  cargo build -p dbd-overlays -p hotkeys-demo   (or --release)
+# Build first:  cargo build -p dbdcompanion -p hotkeys-demo   (or --release)
 param(
     [string]$Exe = '',
     [string]$HotkeysDemo = '',
-    [string]$OutDir = "$env:TEMP\dbd-overlays-verify",
+    [string]$OutDir = "$env:TEMP\dbdcompanion-verify",
     [int]$Port = 47991
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 if (-not $Exe) {
-    $Exe = Join-Path $root 'target\release\dbd-overlays.exe'
-    if (-not (Test-Path $Exe)) { $Exe = Join-Path $root 'target\debug\dbd-overlays.exe' }
+    $Exe = Join-Path $root 'target\release\dbdcompanion.exe'
+    if (-not (Test-Path $Exe)) { $Exe = Join-Path $root 'target\debug\dbdcompanion.exe' }
 }
 if (-not $HotkeysDemo) {
     $HotkeysDemo = Join-Path $root 'target\debug\hotkeys-demo.exe'
@@ -151,7 +151,7 @@ function Start-App {
     $p
 }
 function Quit-App($p) {
-    $m = [V]::FindByTitle([uint32]$p.Id, 'DBD Overlays')
+    $m = [V]::FindByTitle([uint32]$p.Id, 'DBDCompanion')
     if ($m -ne [IntPtr]::Zero) { [V]::PostMessageW($m, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null }   # WM_CLOSE
     $p.WaitForExit(8000) | Out-Null
 }
@@ -174,8 +174,8 @@ try {
     $p1 = Start-App
     $st = $null; try { $st = State } catch { }
     Check 'start: /api/state' ($null -ne $st -and $st.current -eq 0) "pid $($p1.Id)"
-    $ov = [V]::FindByTitle([uint32]$p1.Id, 'DBD Overlays - Overlay')
-    $mainWin = [V]::FindByTitle([uint32]$p1.Id, 'DBD Overlays')
+    $ov = [V]::FindByTitle([uint32]$p1.Id, 'DBDCompanion - Overlay')
+    $mainWin = [V]::FindByTitle([uint32]$p1.Id, 'DBDCompanion')
     Check 'start: windows' ($ov -ne [IntPtr]::Zero -and $mainWin -ne [IntPtr]::Zero) "overlay=$([V]::IsWindow($ov)) main=$([V]::IsWindow($mainWin))"
     if ($ov -eq [IntPtr]::Zero) { throw 'overlay window missing, cannot continue' }
     Pump 1200
@@ -243,7 +243,7 @@ try {
     $p2 = Start-Process -FilePath $Exe -ArgumentList '--log' -PassThru; $procs += $p2
     $p2.WaitForExit(6000) | Out-Null
     Check 'single: second start exits' ($p2.HasExited -and $p2.ExitCode -eq 0) "exited=$($p2.HasExited)"
-    Check 'single: still one overlay window' ([V]::IsWindow($ov) -and ([V]::FindByTitle([uint32]$p2.Id, 'DBD Overlays - Overlay') -eq [IntPtr]::Zero))
+    Check 'single: still one overlay window' ([V]::IsWindow($ov) -and ([V]::FindByTitle([uint32]$p2.Id, 'DBDCompanion - Overlay') -eq [IntPtr]::Zero))
 
     # ==== 6. quit -> restart: persistence ============================================
     Quit-App $p1
@@ -253,7 +253,7 @@ try {
     $p3 = Start-App
     $s = State
     Check 'persist: stats restored' ($s.current -eq $expect.current -and $s.total -eq $expect.total -and $s.pb -eq $expect.pb) "current=$($s.current) total=$($s.total) pb=$($s.pb), expected $($expect.current)/$($expect.total)/$($expect.pb)"
-    $ov3 = [V]::FindByTitle([uint32]$p3.Id, 'DBD Overlays - Overlay'); Pump 1200
+    $ov3 = [V]::FindByTitle([uint32]$p3.Id, 'DBDCompanion - Overlay'); Pump 1200
     $r3 = Rect $ov3
     Check 'persist: overlay position restored' ([Math]::Abs($r3.L - $r2.L) -le 2 -and [Math]::Abs($r3.T - $r2.T) -le 2) "saved $(RectStr $r2), restored $(RectStr $r3)"
     $ov = $ov3
@@ -265,8 +265,8 @@ try {
     # ==== 7. tray: close button hides, app keeps running ==============================
     "close_to_tray=true" | Set-Content -Path (Join-Path $data 'app-prefs.txt') -Encoding ASCII
     $p4 = Start-App
-    $main4 = [V]::FindByTitle([uint32]$p4.Id, 'DBD Overlays')
-    Check 'tray: log says icon created' ((Get-Content (Join-Path $data 'dbd-overlays.log') -Raw) -match 'tray icon created')
+    $main4 = [V]::FindByTitle([uint32]$p4.Id, 'DBDCompanion')
+    Check 'tray: log says icon created' ((Get-Content (Join-Path $data 'dbdcompanion.log') -Raw) -match 'tray icon created')
     [V]::PostMessageW($main4, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null; Pump 1000
     Check 'tray: close hides window, process lives' (-not $p4.HasExited -and -not [V]::IsWindowVisible($main4)) "exited=$($p4.HasExited) visible=$([V]::IsWindowVisible($main4))"
     $before = (State).total
@@ -281,9 +281,9 @@ try {
     $p6 = Start-Process -FilePath $Exe -ArgumentList '--log', '--minimized' -PassThru; $procs += $p6
     for ($i = 0; $i -lt 100; $i++) { Start-Sleep -Milliseconds 100; try { State | Out-Null; break } catch { } }
     Pump 800
-    $main6 = [V]::FindByTitle([uint32]$p6.Id, 'DBD Overlays')
+    $main6 = [V]::FindByTitle([uint32]$p6.Id, 'DBDCompanion')
     Check 'minimized: main window hidden' ($main6 -ne [IntPtr]::Zero -and -not [V]::IsWindowVisible($main6)) ""
-    Check 'minimized: overlay visible' ([V]::IsWindowVisible([V]::FindByTitle([uint32]$p6.Id, 'DBD Overlays - Overlay'))) ""
+    Check 'minimized: overlay visible' ([V]::IsWindowVisible([V]::FindByTitle([uint32]$p6.Id, 'DBDCompanion - Overlay'))) ""
     Stop-Process -Id $p6.Id -Force
 }
 finally {

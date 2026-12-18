@@ -353,7 +353,7 @@ impl MainView {
                     .flex()
                     .flex_col()
                     .child(
-                        div().text_size(px(15.)).font_weight(FontWeight::BLACK).text_color(col(TEXT)).child("DBD Overlays"),
+                        div().text_size(px(15.)).font_weight(FontWeight::BLACK).text_color(col(TEXT)).child("DBDCompanion"),
                     )
                     .child(
                         div()
@@ -399,7 +399,7 @@ impl MainView {
             .w_full()
             .icon(IconName::WindowClose)
             .when(show_quit_label, |b| b.label("Quit"))
-            .tooltip("Quit DBD Overlays completely (overlays and hotkeys stop)")
+            .tooltip("Quit DBDCompanion completely (overlays and hotkeys stop)")
             .on_click(cx.listener(|this, _, _, cx| this.model.update(cx, |m, cx| m.quit(cx))));
         let footer = div()
             .flex()

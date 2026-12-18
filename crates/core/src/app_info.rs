@@ -4,14 +4,14 @@
 //! `Cargo.toml` of `crates/app`). Config path, window titles and the like derive from them.
 
 /// Display name (window titles, tray, texts).
-pub const APP_NAME: &str = "DBD Overlays";
+pub const APP_NAME: &str = "DBDCompanion";
 
 /// Folder name below `%APPDATA%` (no spaces, stable across display-name changes).
 /// Changing it means the user's existing config/stats are no longer found.
 pub const APP_DIR_NAME: &str = "DBDOverlays";
 
 /// Binary / file name.
-pub const BIN_NAME: &str = "dbd-overlays";
+pub const BIN_NAME: &str = "dbdcompanion";
 
 /// Name of the environment variable that overrides the data directory (tests, portable use).
 pub const DATA_DIR_ENV: &str = "DBD_OVERLAYS_DATA_DIR";

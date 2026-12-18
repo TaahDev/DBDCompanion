@@ -156,7 +156,7 @@ mod tests {
 
     #[test]
     fn autostart_command_is_quoted_and_minimized() {
-        let c = autostart_command(std::path::Path::new(r"C:\Program Files\DBD Overlays\dbd-overlays.exe"));
-        assert_eq!(c, "\"C:\\Program Files\\DBD Overlays\\dbd-overlays.exe\" --minimized");
+        let c = autostart_command(std::path::Path::new(r"C:\Program Files\DBDCompanion\dbdcompanion.exe"));
+        assert_eq!(c, "\"C:\\Program Files\\DBDCompanion\\dbdcompanion.exe\" --minimized");
     }
 }

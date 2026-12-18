@@ -1,4 +1,4 @@
-//! DBD Overlays – GPUI app (binary `dbd-overlays`).
+//! DBDCompanion – GPUI app (binary `dbdcompanion`).
 //!
 //! * `--log`          verbose log (debug level) echoed to stderr, in addition to the log file
 //! * `--quit-after N` quit after N seconds (automated tests)

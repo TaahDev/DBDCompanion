@@ -1,4 +1,4 @@
-//! UI-free core of DBD Overlays (package `dbd-core`, library `dbd_core`).
+//! UI-free core of DBDCompanion (package `dbd-core`, library `dbd_core`).
 //!
 //! No dependency on GPUI, axum, windows or tokio (tokio only with the optional feature
 //! `tokio-watch`). Everything is plain data + functions and is unit-tested.

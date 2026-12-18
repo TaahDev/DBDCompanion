@@ -14,7 +14,7 @@ CLAUDE.local.md
 *.key
 
 # Runtime data of the app (normally lives in %APPDATA%\DBDOverlays, but tests may use a local dir)
-dbd-overlays.log
+dbdcompanion.log
 *.log
 *.log.old
 *.bak

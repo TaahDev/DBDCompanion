@@ -1,6 +1,6 @@
-# Dead by Daylight Overlays
+# DBDCompanion
 
-**Dead by Daylight Overlays**: log an escape or a death with a click or hotkey, and the overlay updates immediately. For OBS and directly on screen.
+**DBDCompanion** is a companion app for Dead by Daylight: log an escape or a death with a click or hotkey, and the overlay updates immediately. For OBS and directly on screen.
 
 ![Streak and Killer Streak overlay](docs/screenshots/overlays.png)
 
@@ -20,7 +20,7 @@
 ## Download and start
 
 1. Download the latest ZIP file from the [Releases](https://github.com/TaahDev/DBDCompanion/releases) page and extract it.
-2. Start `dbd-overlays.exe` (Windows 10 or 11).
+2. Start `dbdcompanion.exe` (Windows 10 or 11).
 3. Log matches with the buttons or the hotkeys.
 
 To see the overlay on top of the game, set Dead by Daylight to **Windowed Fullscreen (Borderless)**.
@@ -52,10 +52,10 @@ Settings and statistics are stored in `%APPDATA%\DBDOverlays`. You can open the 
 You need Rust (stable, MSVC toolchain) and the Visual Studio Build Tools with the C++ workload:
 
 ```powershell
-cargo build --release -p dbd-overlays
+cargo build --release -p dbdcompanion
 ```
 
-The EXE is then located at `target\release\dbd-overlays.exe`. Pull requests are welcome.
+The EXE is then located at `target\release\dbdcompanion.exe`. Pull requests are welcome.
 
 ## License
 

@@ -1,7 +1,7 @@
 //! Tiny file logger (GPUI errors are invisible without a logger: `cx.open_window` is async and
 //! failures only show up as `log::error!`).
 //!
-//! * Log file: `<data dir>/dbd-overlays.log` (the previous one is kept as `.old` once it grows
+//! * Log file: `<data dir>/dbdcompanion.log` (the previous one is kept as `.old` once it grows
 //!   beyond 1 MiB).
 //! * Level: `Info` for our crates, `Warn` for everything else (gpui, wgpu/d3d, …); `--log` /
 //!   `DBD_OVERLAYS_LOG=debug` raise our crates to `Debug` and everything else to `Info` and echo to
@@ -15,7 +15,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use log::{Level, LevelFilter, Log, Metadata, Record};
 
-const OUR_TARGETS: &[&str] = &["dbd_overlays", "dbd_core", "hotkeys", "server", "overlay_win"];
+const OUR_TARGETS: &[&str] = &["dbdcompanion", "dbd_core", "hotkeys", "server", "overlay_win"];
 const MAX_LOG_BYTES: u64 = 1024 * 1024;
 
 struct Logger {
@@ -75,7 +75,7 @@ fn timestamp() -> String {
 
 /// Path of the log file inside the data directory.
 pub fn log_path(data_dir: &Path) -> PathBuf {
-    data_dir.join("dbd-overlays.log")
+    data_dir.join("dbdcompanion.log")
 }
 
 /// Installs the logger and a panic hook that writes the panic into the log. Never fails
@@ -93,7 +93,7 @@ pub fn init(data_dir: &Path, verbose: bool, echo: bool) {
     }
     let default_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
-        log::error!(target: "dbd_overlays", "PANIC: {info}");
+        log::error!(target: "dbdcompanion", "PANIC: {info}");
         log::logger().flush();
         default_hook(info);
     }));

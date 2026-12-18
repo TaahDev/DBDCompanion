@@ -30,7 +30,7 @@ impl Prefs {
     }
 
     pub fn to_text(&self) -> String {
-        format!("# DBD Overlays - app preferences\nclose_to_tray={}\n", self.close_to_tray)
+        format!("# DBDCompanion - app preferences\nclose_to_tray={}\n", self.close_to_tray)
     }
 
     pub fn path(dir: &Path) -> PathBuf {

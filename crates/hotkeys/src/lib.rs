@@ -1,4 +1,4 @@
-//! Global hotkeys for DBD Overlays.
+//! Global hotkeys for DBDCompanion.
 //!
 //! * [`KeyCombo`] – validated combination (`"Shift+F5"`, `"Ctrl+Alt+E"`), serde as string,
 //!   conversion to VK code / `RegisterHotKey` flags, construction from GPUI key events.

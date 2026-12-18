@@ -1,6 +1,6 @@
 [package]
 name = "hotkeys"
-description = "Global hotkeys for DBD Overlays: key-combo parsing/formatting and a RegisterHotKey thread with its own message loop."
+description = "Global hotkeys for DBDCompanion: key-combo parsing/formatting and a RegisterHotKey thread with its own message loop."
 edition.workspace = true
 version.workspace = true
 publish.workspace = true

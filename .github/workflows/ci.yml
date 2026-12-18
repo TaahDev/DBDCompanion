@@ -26,10 +26,10 @@ jobs:
 
       # Warnings are shown but do not fail the build (a new Rust release can add lints at any time).
       - name: Clippy
-        run: cargo clippy -p dbd-overlays --all-targets --locked
+        run: cargo clippy -p dbdcompanion --all-targets --locked
 
       - name: Tests
         run: cargo test --workspace --locked
 
       - name: Release build
-        run: cargo build --release -p dbd-overlays --locked
+        run: cargo build --release -p dbdcompanion --locked
