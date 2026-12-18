@@ -1,0 +1,9 @@
+[package]
+name = "icon-convert"
+description = "One-off tool: converts the dark DBD line-art icons (webp) into light PNGs for the GPUI overlay and into RGBA/ICO data for the tray."
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+image = { version = "0.25", default-features = false, features = ["webp", "png", "ico"] }

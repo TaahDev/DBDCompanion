@@ -1,0 +1,38 @@
+# Build output
+target/
+*.pdb
+
+# Claude Code: project instructions and local settings stay on this machine
+CLAUDE.md
+CLAUDE.local.md
+.claude/settings.local.json
+
+# Secrets / local config (nothing like this is used today, kept as a safety net)
+.env
+.env.*
+*.pem
+*.key
+
+# Runtime data of the app (normally lives in %APPDATA%\DBDOverlays, but tests may use a local dir)
+dbd-overlays.log
+*.log
+*.log.old
+*.bak
+/stats.json
+/app-prefs.txt
+
+# Editors / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Scratch
+tmp/
+scratch/
+
+# Docs stay private, except the screenshots used in the README
+docs/*
+!docs/screenshots/

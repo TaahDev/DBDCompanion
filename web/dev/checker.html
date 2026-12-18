@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Overlay transparency check</title>
+<link rel="stylesheet" href="/assets/dev/checker.css">
+</head>
+<body>
+<!-- Dev page: shows the overlay on a checkerboard to verify the transparent background.
+     Not used by OBS. Open http://127.0.0.1:<port>/assets/dev/checker.html -->
+<div class="row col">
+  <div class="cell">
+    <div class="caption">/overlay/streak (as in OBS)</div>
+    <iframe class="frame" src="/overlay/streak" width="640" height="110" scrolling="no" allowtransparency="true"></iframe>
+  </div>
+  <div class="cell">
+    <div class="caption">/overlay/streak?debug=1</div>
+    <iframe class="frame" src="/overlay/streak?debug=1" width="640" height="110" scrolling="no" allowtransparency="true"></iframe>
+  </div>
+</div>
+</body>
+</html>

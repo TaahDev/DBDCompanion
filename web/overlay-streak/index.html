@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>DBD Overlays - Streak</title>
+<meta name="viewport" content="width=640, initial-scale=1">
+<link rel="stylesheet" href="/assets/tokens.css">
+<link rel="stylesheet" href="/assets/fonts/fonts.css">
+<link rel="stylesheet" href="/assets/overlay-streak/streak.css">
+</head>
+<body>
+<div class="streak is-loading" id="streak">
+  <div class="card">
+    <div class="streak-number" data-field="current">0</div>
+    <div class="side">
+      <div class="title" id="title">Streak</div>
+      <div class="badges">
+        <!-- icons: Lucide (ISC license) -->
+        <div class="badge" data-badge="pb">
+          <svg class="badge-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14.66V17a1 1 0 0 1-1 1 2 2 0 0 0-2 2v2"/><path d="M14 14.66V17a1 1 0 0 0 1 1 2 2 0 0 1 2 2v2"/><path d="M17.916 10H19.5A2.5 2.5 0 0 0 22 7.5V5a1 1 0 0 0-1-1h-3"/><path d="M4 22h16"/><path d="M6 9a6 6 0 0 0 12 0V3a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1z"/><path d="M6.084 10H4.5A2.5 2.5 0 0 1 2 7.5V5a1 1 0 0 1 1-1h3"/></svg>
+          <span class="badge-value" data-field="pb">0</span><span class="badge-label">Best</span>
+        </div>
+        <div class="badge" data-badge="total">
+          <svg class="badge-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m13 19 6-6"/><path d="M14.5 17.5 3.586 6.586A2 2 0 013 5.172V3h2.172a2 2 0 011.414.586L17.5 14.5"/><path d="m14.828 6.172 2.586-2.586A2 2 0 0118.828 3H21v2.172a2 2 0 01-.586 1.414l-2.586 2.586"/><path d="m16 16 4 4"/><path d="m19 21 2-2"/><path d="m5 14 4 4"/><path d="m5 21-2-2"/><path d="M7.5 16.5 4 20"/></svg>
+          <span class="badge-value" data-field="total">0</span><span class="badge-label">Total</span>
+        </div>
+        <div class="badge" data-badge="er">
+          <svg class="badge-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 21H2"/><path d="M10 4a2 2 0 012.36-1.968l5.41.992A1.5 1.5 0 0119 4.5V21l-7.876.992A1 1 0 0110 21z"/><path d="M10.268 3H7a2 2 0 00-2 2v16"/><path d="M14 12h.01"/><path d="M22 21h-3"/></svg>
+          <span class="badge-value" data-field="er" data-suffix="%">0%</span><span class="badge-label">Escape</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<div class="debug" id="debug" hidden></div>
+<script src="/assets/overlay-streak/streak.js"></script>
+</body>
+</html>

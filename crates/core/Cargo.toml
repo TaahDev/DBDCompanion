@@ -1,0 +1,27 @@
+[package]
+# Not called `core`: that would clash with Rust's built-in `core` crate.
+name = "dbd-core"
+description = "UI-free core of DBD Overlays: actions, stats reducer with undo, shared store, settings and atomic persistence."
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[lib]
+name = "dbd_core"
+
+[features]
+default = []
+# Adapter `watch::overlay_watch`: Store -> `tokio::sync::watch::Receiver<OverlayView>`
+# (exactly what `server::start` / `BackgroundServer::start` expect).
+tokio-watch = ["dep:tokio"]
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+thiserror.workspace = true
+tokio = { version = "1.54.2", default-features = false, features = ["sync"], optional = true }
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "1.54.2", default-features = false, features = ["sync", "rt", "macros", "time"] }

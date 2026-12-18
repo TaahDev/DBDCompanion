@@ -1,0 +1,62 @@
+# Dead by Daylight Overlays
+
+**Dead by Daylight Overlays**: log an escape or a death with a click or hotkey, and the overlay updates immediately. For OBS and directly on screen.
+
+![Streak and Killer Streak overlay](docs/screenshots/overlays.png)
+
+> We are not affiliated with Behaviour Interactive. Dead by Daylight is a trademark of Behaviour Interactive Inc.
+
+## Features
+
+- **Streak overlay**: current streak, best value, total count and escape rate
+- **Killer Streak overlay**: 4K series per killer with portrait
+- **Two display modes**: as an OBS browser source or as an overlay directly on the screen (transparent, click-through, freely movable)
+- **Global hotkeys**: freely assignable, and they also work while Dead by Daylight is in the foreground
+- **Undo** for every input, plus manual streak ±1 and session reset
+- **Customizable**: title, accent color, size, opacity and visible tiles
+- Runs in the tray, optionally with Windows startup
+- A single EXE, no installer, no account, no cloud. All data stays on your PC.
+
+## Download and start
+
+1. Download the latest ZIP file from the [Releases](https://github.com/TaahDev/DBDCompanion/releases) page and extract it.
+2. Start `dbd-overlays.exe` (Windows 10 or 11).
+3. Log matches with the buttons or the hotkeys.
+
+To see the overlay on top of the game, set Dead by Daylight to **Windowed Fullscreen (Borderless)**.
+<p><img src="docs/screenshots/control.png" alt="Controls" width="480"></p>
+
+## Customize the overlay
+
+<p><img src="docs/screenshots/appearance.png" alt="Appearance" width="480"></p>
+
+## Killer Streak
+
+<p><img src="docs/screenshots/killer-streak.png" alt="Killer Streak" width="480"></p>
+
+## Overlay in OBS
+
+1. Add a source: **Browser**.
+2. Paste the URL: `http://127.0.0.1:47823/overlay/streak` (Killer Streak: `/overlay/killer-streak`). The app shows the URL under *Overlay → OBS* so you can copy it.
+3. Width × height: **640 × 110** (times the scale you set).
+4. **Turn off** "Shutdown source when not visible".
+
+The server only runs on your own PC (`127.0.0.1`). Optionally, you can set an access token in the settings.
+
+## Data
+
+Settings and statistics are stored in `%APPDATA%\DBDOverlays`. You can open the folder via *Info → Open data folder*. To reset, delete it while the app is closed.
+
+## Build it yourself
+
+You need Rust (stable, MSVC toolchain) and the Visual Studio Build Tools with the C++ workload:
+
+```powershell
+cargo build --release -p dbd-overlays
+```
+
+The EXE is then located at `target\release\dbd-overlays.exe`. Pull requests are welcome.
+
+## License
+
+[PolyForm Noncommercial License 1.0.0](LICENSE): using, forking, modifying and pull requests are allowed; commercial use and selling are not. The license and copyright notice must be retained. This is not an open-source license in the OSI sense, but "source-available".

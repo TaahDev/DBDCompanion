@@ -1,0 +1,477 @@
+//! Settings (`config.toml`): hotkeys, server, overlay appearance/placement.
+//!
+//! All structs use `#[serde(default)]`: missing fields (older file, hand-edited file) fall
+//! back to the defaults, unknown fields are ignored. Call [`Settings::sanitize`] after
+//! loading or editing – it clamps values into valid ranges.
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+use crate::action::Action;
+use crate::stats::StatScope;
+
+/// Version of the `config.toml` layout. Bump on incompatible changes and add a migration
+/// step in `Storage`.
+pub const SETTINGS_SCHEMA_VERSION: u32 = 1;
+
+/// Size of the overlay window at scale 1.0 in physical-independent "design pixels". The bar
+/// itself is only as wide as its content (the streak number grows with its digits; 640 px leave
+/// room for a 3-digit streak and 4-digit totals); the rest stays transparent (and click-through).
+pub const OVERLAY_BASE_WIDTH: u32 = 640;
+pub const OVERLAY_BASE_HEIGHT: u32 = 110;
+
+/// Size of the killer overlay window at scale 1.0: the streak bar plus the killer portrait.
+pub const KILLER_OVERLAY_BASE_WIDTH: u32 = 740;
+pub const KILLER_OVERLAY_BASE_HEIGHT: u32 = 110;
+
+pub const DEFAULT_ACCENT: &str = "#00FBFF";
+pub const DEFAULT_TITLE: &str = "Streak";
+/// Default title of the killer overlay: its streak counts 4K matches.
+pub const DEFAULT_KILLER_TITLE: &str = "4K Streak";
+/// Fill behind the killer portrait when it sits in a circle (same as DBDRanked).
+pub const DEFAULT_PORTRAIT_COLOR: &str = "#161214";
+/// Default title of the first versions (always upper-case), see [`OverlaySettings::upgrade_legacy_title`].
+const LEGACY_DEFAULT_TITLE: &str = "STREAK";
+pub const MAX_TITLE_CHARS: usize = 24;
+pub const MIN_SCALE: f64 = 0.5;
+pub const MAX_SCALE: f64 = 3.0;
+/// Default port of the OBS server (same as `server::DEFAULT_PORT`).
+pub const DEFAULT_SERVER_PORT: u16 = 47823;
+
+/// Default hotkey of an action as `KeyCombo` string (`""` = none).
+///
+/// Chosen not to collide with DBD's default keys (WASD, Shift, Ctrl, Space, E, Q, F, 1-4 …)
+/// and avoid combos with Windows meaning (Shift+F10 = context menu): Shift+F5…F9 for the
+/// counter actions, Shift+F11/F12 for the overlay, Ctrl+Shift+F5 for the (undoable but
+/// "bigger") session reset. The killer streak overlay uses the same keys with another
+/// modifier: Ctrl+Alt+F5…F9 for 4K…0K, Ctrl+Alt+F10 for its undo and Ctrl+Shift+F11/F12
+/// for its overlay. They are only strings here – the app validates them with
+/// `hotkeys::KeyCombo` and reports conflicts.
+pub const fn default_hotkey(action: Action) -> &'static str {
+    match action {
+        Action::Escape => "Shift+F5",
+        Action::Death => "Shift+F6",
+        Action::Undo => "Shift+F7",
+        Action::StreakPlus => "Shift+F8",
+        Action::StreakMinus => "Shift+F9",
+        Action::ResetSession => "Ctrl+Shift+F5",
+        Action::ToggleOverlayLock => "Shift+F11",
+        Action::ToggleOverlayVisible => "Shift+F12",
+        Action::Killer4K => "Ctrl+Alt+F5",
+        Action::Killer3K => "Ctrl+Alt+F6",
+        Action::Killer2K => "Ctrl+Alt+F7",
+        Action::Killer1K => "Ctrl+Alt+F8",
+        Action::Killer0K => "Ctrl+Alt+F9",
+        Action::KillerUndo => "Ctrl+Alt+F10",
+        Action::ToggleKillerOverlayLock => "Ctrl+Shift+F11",
+        Action::ToggleKillerOverlayVisible => "Ctrl+Shift+F12",
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    pub schema_version: u32,
+    /// Action -> key combo string. Missing actions get their default on `sanitize`;
+    /// an empty string means "no hotkey".
+    pub hotkeys: BTreeMap<Action, String>,
+    pub server: ServerSettings,
+    pub overlay: OverlaySettings,
+    /// The killer streak overlay (own look, position, lock and visibility).
+    pub killer_overlay: KillerOverlaySettings,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            schema_version: SETTINGS_SCHEMA_VERSION,
+            hotkeys: Action::ALL.into_iter().map(|a| (a, default_hotkey(a).to_string())).collect(),
+            server: ServerSettings::default(),
+            overlay: OverlaySettings::default(),
+            killer_overlay: KillerOverlaySettings::default(),
+        }
+    }
+}
+
+impl Settings {
+    /// The configured combo string of an action; `None` if unbound (empty).
+    pub fn hotkey(&self, action: Action) -> Option<&str> {
+        self.hotkeys.get(&action).map(|s| s.trim()).filter(|s| !s.is_empty())
+    }
+
+    /// Binds (or, with `None`, unbinds) an action.
+    pub fn set_hotkey(&mut self, action: Action, combo: Option<String>) {
+        self.hotkeys.insert(action, combo.unwrap_or_default());
+    }
+
+    /// All bound actions with their combo strings, in `Action::ALL` order.
+    pub fn bound_hotkeys(&self) -> Vec<(Action, &str)> {
+        Action::ALL.into_iter().filter_map(|a| self.hotkey(a).map(|c| (a, c))).collect()
+    }
+
+    /// Clamps everything into valid ranges and fills in missing hotkey entries.
+    pub fn sanitize(&mut self) {
+        self.schema_version = SETTINGS_SCHEMA_VERSION;
+        for a in Action::ALL {
+            self.hotkeys.entry(a).or_insert_with(|| default_hotkey(a).to_string());
+        }
+        for v in self.hotkeys.values_mut() {
+            *v = v.trim().to_string();
+        }
+        self.server.sanitize();
+        self.overlay.sanitize();
+        self.killer_overlay.sanitize();
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ServerSettings {
+    pub port: u16,
+    /// Optional access token for `/ws` and `/api/*` (see `server::Security`).
+    pub token: Option<String>,
+}
+
+impl Default for ServerSettings {
+    fn default() -> Self {
+        Self { port: DEFAULT_SERVER_PORT, token: None }
+    }
+}
+
+impl ServerSettings {
+    fn sanitize(&mut self) {
+        if self.port == 0 {
+            self.port = DEFAULT_SERVER_PORT;
+        }
+        if self.token.as_deref().is_some_and(|t| t.trim().is_empty()) {
+            self.token = None;
+        }
+    }
+}
+
+/// Which badges (pills) next to the big streak number are shown.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct VisibleTiles {
+    pub pb: bool,
+    pub total: bool,
+    pub er: bool,
+}
+
+impl Default for VisibleTiles {
+    fn default() -> Self {
+        Self { pb: true, total: true, er: true }
+    }
+}
+
+/// Where the on-screen overlay sits. Coordinates are **physical pixels** in the virtual
+/// screen (what `SetWindowPos`/`GetWindowRect` use), top-left of the window.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OverlayPosition {
+    pub x: i32,
+    pub y: i32,
+    /// The monitor the window was on when saved. Lets the app restore the window to the same
+    /// monitor even if monitor positions changed, and fall back sensibly if it is gone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub monitor: Option<MonitorHint>,
+}
+
+/// Identity and geometry of a monitor at save time.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MonitorHint {
+    /// Win32 device name, e.g. `\\.\DISPLAY2`.
+    pub name: String,
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OverlaySettings {
+    /// Title above the badges, shown exactly as typed.
+    pub title: String,
+    /// Accent colour as `#RRGGBB`.
+    pub accent_color: String,
+    /// Scale factor, 0.5 … 3.0 (applies to the web overlay and the on-screen window).
+    pub scale: f64,
+    /// Opacity of the slanted bar behind number, title and badges, 0.0 … 1.0.
+    pub tile_opacity: f64,
+    pub tiles: VisibleTiles,
+    /// Which statistics are shown (default: lifetime).
+    pub stat_scope: StatScope,
+    /// Saved window position of the on-screen overlay; `None` = never moved (use default spot).
+    pub position: Option<OverlayPosition>,
+    /// Locked = click-through and fixed, unlocked = movable.
+    pub locked: bool,
+    /// On-screen overlay shown. (Does not affect the OBS browser source.)
+    pub visible: bool,
+}
+
+impl Default for OverlaySettings {
+    fn default() -> Self {
+        Self {
+            title: DEFAULT_TITLE.to_string(),
+            accent_color: DEFAULT_ACCENT.to_string(),
+            scale: 1.0,
+            tile_opacity: 0.85,
+            tiles: VisibleTiles::default(),
+            stat_scope: StatScope::Lifetime,
+            position: None,
+            locked: true,
+            visible: true,
+        }
+    }
+}
+
+impl OverlaySettings {
+    /// Window size in physical pixels for the current scale at `dpi_scale`
+    /// (1.0 = 96 dpi, 1.25 = 125 %), rounded up.
+    pub fn window_size_px(&self, dpi_scale: f64) -> (u32, u32) {
+        let f = self.scale * dpi_scale.max(0.1);
+        (
+            (f64::from(OVERLAY_BASE_WIDTH) * f).ceil() as u32,
+            (f64::from(OVERLAY_BASE_HEIGHT) * f).ceil() as u32,
+        )
+    }
+
+    /// Replaces the old upper-case default title with [`DEFAULT_TITLE`] (call when loading a file).
+    pub fn upgrade_legacy_title(&mut self) {
+        if self.title.trim() == LEGACY_DEFAULT_TITLE {
+            self.title = DEFAULT_TITLE.to_string();
+        }
+    }
+
+    pub fn sanitize(&mut self) {
+        let t: String = self.title.trim().chars().filter(|c| !c.is_control()).take(MAX_TITLE_CHARS).collect();
+        self.title = t;
+        if !is_hex_color(&self.accent_color) {
+            self.accent_color = DEFAULT_ACCENT.to_string();
+        } else {
+            self.accent_color = self.accent_color.to_ascii_uppercase();
+        }
+        self.scale = clamp_finite(self.scale, MIN_SCALE, MAX_SCALE, 1.0);
+        self.tile_opacity = clamp_finite(self.tile_opacity, 0.0, 1.0, 0.85);
+    }
+}
+
+/// Which badges next to the big killer streak number are shown.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct KillerTiles {
+    /// Best streak.
+    pub pb: bool,
+    /// Number of matches.
+    pub total: bool,
+    /// Average kills per match.
+    pub avg: bool,
+}
+
+impl Default for KillerTiles {
+    fn default() -> Self {
+        Self { pb: true, total: true, avg: true }
+    }
+}
+
+/// Look and placement of the killer streak overlay. Same bar as the streak overlay, plus the
+/// portrait of the selected killer on the right.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct KillerOverlaySettings {
+    /// Title above the badges, shown exactly as typed.
+    pub title: String,
+    /// Accent colour as `#RRGGBB`.
+    pub accent_color: String,
+    /// Scale factor, 0.5 … 3.0 (applies to the web overlay and the on-screen window).
+    pub scale: f64,
+    /// Opacity of the slanted bar, 0.0 … 1.0.
+    pub tile_opacity: f64,
+    pub tiles: KillerTiles,
+    /// Show the portrait of the selected killer.
+    pub show_portrait: bool,
+    /// Portrait sits in a circle with a fill colour and a thin border (off: the bare portrait).
+    pub portrait_frame: bool,
+    /// Fill behind the portrait when the circle is on, as `#RRGGBB`.
+    pub portrait_color: String,
+    /// Saved window position of the on-screen overlay; `None` = never moved (use default spot).
+    pub position: Option<OverlayPosition>,
+    /// Locked = click-through and fixed, unlocked = movable.
+    pub locked: bool,
+    /// On-screen overlay shown. (Does not affect the OBS browser source.)
+    pub visible: bool,
+}
+
+impl Default for KillerOverlaySettings {
+    fn default() -> Self {
+        Self {
+            title: DEFAULT_KILLER_TITLE.to_string(),
+            accent_color: DEFAULT_ACCENT.to_string(),
+            scale: 1.0,
+            tile_opacity: 0.85,
+            tiles: KillerTiles::default(),
+            show_portrait: true,
+            portrait_frame: true,
+            portrait_color: DEFAULT_PORTRAIT_COLOR.to_string(),
+            position: None,
+            locked: true,
+            // Off until the user turns it on: a second bar must not appear on top of the streak
+            // overlay of an existing installation after an update.
+            visible: false,
+        }
+    }
+}
+
+impl KillerOverlaySettings {
+    /// Window size in physical pixels for the current scale at `dpi_scale`, rounded up.
+    pub fn window_size_px(&self, dpi_scale: f64) -> (u32, u32) {
+        let f = self.scale * dpi_scale.max(0.1);
+        (
+            (f64::from(KILLER_OVERLAY_BASE_WIDTH) * f).ceil() as u32,
+            (f64::from(KILLER_OVERLAY_BASE_HEIGHT) * f).ceil() as u32,
+        )
+    }
+
+    pub fn sanitize(&mut self) {
+        let t: String = self.title.trim().chars().filter(|c| !c.is_control()).take(MAX_TITLE_CHARS).collect();
+        self.title = t;
+        self.accent_color = normalized_hex(&self.accent_color, DEFAULT_ACCENT);
+        self.portrait_color = normalized_hex(&self.portrait_color, DEFAULT_PORTRAIT_COLOR);
+        self.scale = clamp_finite(self.scale, MIN_SCALE, MAX_SCALE, 1.0);
+        self.tile_opacity = clamp_finite(self.tile_opacity, 0.0, 1.0, 0.85);
+    }
+}
+
+/// `#RRGGBB` in upper case, or `fallback` if `s` is not a valid colour.
+fn normalized_hex(s: &str, fallback: &str) -> String {
+    if is_hex_color(s) { s.to_ascii_uppercase() } else { fallback.to_string() }
+}
+
+fn clamp_finite(v: f64, min: f64, max: f64, fallback: f64) -> f64 {
+    if v.is_finite() { v.clamp(min, max) } else { fallback }
+}
+
+/// `#RRGGBB` (exactly six hex digits).
+pub fn is_hex_color(s: &str) -> bool {
+    s.len() == 7 && s.starts_with('#') && s[1..].bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn killer_overlay_defaults_and_sanitize() {
+        let mut k = KillerOverlaySettings::default();
+        assert_eq!(k.title, "4K Streak");
+        assert!(k.show_portrait && k.portrait_frame && k.locked);
+        assert_eq!(k.window_size_px(1.0), (740, 110));
+        k.scale = f64::INFINITY;
+        k.tile_opacity = 5.0;
+        k.accent_color = "javascript:alert(1)".into();
+        k.portrait_color = "#abcdef".into();
+        k.title = format!("  {}\n", "x".repeat(100));
+        k.sanitize();
+        assert_eq!(k.scale, 1.0);
+        assert_eq!(k.tile_opacity, 1.0);
+        assert_eq!(k.accent_color, DEFAULT_ACCENT);
+        assert_eq!(k.portrait_color, "#ABCDEF");
+        assert_eq!(k.title.chars().count(), MAX_TITLE_CHARS);
+    }
+
+    #[test]
+    fn old_config_without_a_killer_section_gets_the_defaults() {
+        let s: Settings = toml::from_str("[overlay]\ntitle = \"RUN\"\n").unwrap();
+        assert_eq!(s.overlay.title, "RUN");
+        assert_eq!(s.killer_overlay, KillerOverlaySettings::default());
+        assert!(!s.killer_overlay.visible, "an update must not pop up a second overlay");
+    }
+
+    #[test]
+    fn defaults_have_a_hotkey_for_every_action_and_no_duplicates() {
+        let s = Settings::default();
+        let mut seen = std::collections::HashSet::new();
+        for a in Action::ALL {
+            let c = s.hotkey(a).expect("default hotkey");
+            assert!(seen.insert(c.to_string()), "duplicate default hotkey {c}");
+        }
+    }
+
+    #[test]
+    fn default_hotkeys_do_not_use_plain_game_keys() {
+        for a in Action::ALL {
+            let c = default_hotkey(a);
+            assert!(c.contains("+F"), "{c} should be a modifier + F-key combination");
+        }
+    }
+
+    #[test]
+    fn sanitize_clamps_and_repairs() {
+        let mut s = Settings::default();
+        s.overlay.scale = 99.0;
+        s.overlay.tile_opacity = f64::NAN;
+        s.overlay.accent_color = "red; background:url(x)".into();
+        s.overlay.title = format!("  {}\n", "x".repeat(100));
+        s.server.port = 0;
+        s.server.token = Some("   ".into());
+        s.hotkeys.remove(&Action::Undo);
+        s.hotkeys.insert(Action::Escape, "  Shift+F1 ".into());
+        s.sanitize();
+        assert_eq!(s.overlay.scale, MAX_SCALE);
+        assert_eq!(s.overlay.tile_opacity, 0.85);
+        assert_eq!(s.overlay.accent_color, DEFAULT_ACCENT);
+        assert_eq!(s.overlay.title.chars().count(), MAX_TITLE_CHARS);
+        assert_eq!(s.server.port, DEFAULT_SERVER_PORT);
+        assert_eq!(s.server.token, None);
+        assert_eq!(s.hotkey(Action::Undo), Some("Shift+F7"));
+        assert_eq!(s.hotkey(Action::Escape), Some("Shift+F1"));
+    }
+
+    #[test]
+    fn empty_hotkey_means_unbound() {
+        let mut s = Settings::default();
+        s.set_hotkey(Action::Death, None);
+        s.sanitize();
+        assert_eq!(s.hotkey(Action::Death), None, "sanitize must not resurrect an explicit unbind");
+        assert_eq!(s.bound_hotkeys().len(), Action::ALL.len() - 1);
+    }
+
+    #[test]
+    fn legacy_upper_case_default_title_is_upgraded() {
+        let mut o = OverlaySettings { title: "STREAK".into(), ..Default::default() };
+        o.sanitize();
+        assert_eq!(o.title, "STREAK", "typing it in the app must stay possible");
+        o.upgrade_legacy_title();
+        assert_eq!(o.title, "Streak");
+        o.title = "STREAK RUN".into();
+        o.upgrade_legacy_title();
+        assert_eq!(o.title, "STREAK RUN");
+    }
+
+    #[test]
+    fn hex_color_check() {
+        assert!(is_hex_color("#00fbff"));
+        assert!(is_hex_color("#00FBFF"));
+        assert!(!is_hex_color("00FBFF"));
+        assert!(!is_hex_color("#00FBF"));
+        assert!(!is_hex_color("#00FBFG"));
+        assert!(!is_hex_color("#ÄÄÄ"));
+    }
+
+    #[test]
+    fn accent_is_normalized_to_upper_case() {
+        let mut o = OverlaySettings { accent_color: "#1fe5f2".into(), ..Default::default() };
+        o.sanitize();
+        assert_eq!(o.accent_color, "#1FE5F2");
+    }
+
+    #[test]
+    fn window_size_follows_scale_and_dpi() {
+        let mut o = OverlaySettings::default();
+        assert_eq!(o.window_size_px(1.0), (640, 110));
+        assert_eq!(o.window_size_px(1.25), (800, 138)); // 137.5 rounded up
+        o.scale = 2.0;
+        assert_eq!(o.window_size_px(1.0), (1280, 220));
+    }
+}

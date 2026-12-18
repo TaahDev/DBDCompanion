@@ -1,0 +1,13 @@
+[package]
+name = "hotkeys-demo"
+description = "Spike 3: demo + automated self test for crates/hotkeys"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+hotkeys.workspace = true
+
+[target.'cfg(windows)'.dependencies.windows]
+workspace = true
+features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"]

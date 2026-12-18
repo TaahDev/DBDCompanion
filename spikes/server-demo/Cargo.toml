@@ -1,0 +1,11 @@
+[package]
+name = "server-demo"
+description = "OBS server demo on the real dbd-core store (+ hotkey integration with --hotkeys)"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+server.workspace = true
+hotkeys.workspace = true
+dbd-core = { workspace = true, features = ["tokio-watch"] }

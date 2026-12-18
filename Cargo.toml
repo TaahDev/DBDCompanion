@@ -1,0 +1,62 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/core",
+    "crates/hotkeys",
+    "crates/server",
+    "crates/overlay-win",
+    "crates/app",
+    "tools/icon-convert",
+    "spikes/overlay-window",
+    "spikes/hotkeys-demo",
+    "spikes/server-demo",
+]
+
+[workspace.package]
+edition = "2024"
+version = "0.1.0"
+license = "PolyForm-Noncommercial-1.0.0"
+publish = false
+
+[workspace.dependencies]
+# Versions pinned after Spike 1/2 (see docs/PLAN.md, "Spike-Ergebnisse").
+# gpui-kit 1.0.0 pins gpui =0.3.0 and gpui_platform =0.3.0 and re-exports
+# gpui, gpui_platform (as `platform`) and gpui-component (as `component`).
+gpui-kit = "=1.0.0"
+# Only used by crates/hotkeys (feature "gpui") for the Keystroke adapter; same version as gpui-kit.
+gpui = "=0.3.0"
+# Same major as gpui_platform_windows 0.3.0 uses -> no second copy of the crate.
+windows = "0.62"
+raw-window-handle = "0.6"
+
+# Spike 3/4 (hotkeys + OBS server). API-relevant crates exactly pinned,
+# foundation crates shared with gpui as caret with full patch level (Cargo.lock pins them).
+axum = { version = "=0.8.9", default-features = false, features = ["http1", "tokio", "ws", "query", "json"] }
+tokio = { version = "1.54.2", features = ["rt-multi-thread", "macros", "net", "sync", "time"] }
+rust-embed = "=8.14.0"
+# same version axum 0.8.9 uses internally (no second tungstenite in the lockfile)
+tokio-tungstenite = "=0.29.0"
+futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
+async-channel = "2.5.0"
+log = "0.4"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+thiserror = "2.0.21"
+# config.toml (core). Same 1.x line that is already in the lockfile via gpui.
+toml = "1.2.3"
+
+# local crates. NOTE: the package of crates/core is called `dbd-core` (lib `dbd_core`),
+# because a package named `core` would clash with Rust's built-in `core` crate.
+dbd-core = { path = "crates/core" }
+hotkeys = { path = "crates/hotkeys" }
+server = { path = "crates/server" }
+overlay-win = { path = "crates/overlay-win" }
+
+# Release profile (the GUI app is the only sizeable binary). `panic = "abort"` is NOT set on
+# purpose: GPUI/gpui-component are not documented to be abort-safe and a panic in a background
+# task should not kill the overlay silently without a log entry (see crates/app/src/logging.rs).
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true
+codegen-units = 16

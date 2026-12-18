@@ -1,0 +1,29 @@
+[package]
+name = "hotkeys"
+description = "Global hotkeys for DBD Overlays: key-combo parsing/formatting and a RegisterHotKey thread with its own message loop."
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[features]
+default = []
+# `KeyCombo::from_gpui_keystroke` (thin adapter for the hotkey recorder in the GPUI app).
+gpui = ["dep:gpui"]
+
+[dependencies]
+async-channel.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+gpui = { workspace = true, optional = true }
+
+[target.'cfg(windows)'.dependencies.windows]
+workspace = true
+features = [
+    "Win32_Foundation",
+    "Win32_System_Threading",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+]
+
+[dev-dependencies]
+serde_json.workspace = true

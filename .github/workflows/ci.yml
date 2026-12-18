@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Build, lint, test (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Update Rust toolchain
+        run: rustup update stable --no-self-update
+
+      - uses: Swatinem/rust-cache@v2
+
+      # Warnings are shown but do not fail the build (a new Rust release can add lints at any time).
+      - name: Clippy
+        run: cargo clippy -p dbd-overlays --all-targets --locked
+
+      - name: Tests
+        run: cargo test --workspace --locked
+
+      - name: Release build
+        run: cargo build --release -p dbd-overlays --locked

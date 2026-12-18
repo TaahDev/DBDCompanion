@@ -1,0 +1,216 @@
+/* Streak overlay. Values come from /assets/tokens.css (generated from web/tokens.json).
+   Conservative CSS on purpose: OBS ships an older Chromium (no :has, no container
+   queries, no color-mix, no nesting). Fallbacks after each var() for safety. */
+
+html, body {
+  background: transparent !important;
+  margin: 0;
+  padding: 0;
+}
+
+/* No scrollbars. Only <html> clips (its overflow goes to the viewport): clipping on <body>
+   would cut a scaled overlay off at its unscaled 640x110 box. */
+html {
+  overflow: hidden;
+}
+
+body {
+  font-family: var(--font-family, 'Montserrat', 'Segoe UI Black', 'Arial Black', sans-serif);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: geometricPrecision;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.streak {
+  position: relative;
+  width: var(--size-overlay-width, 640px);
+  height: var(--size-overlay-height, 110px);
+  -webkit-transform-origin: 0 0;
+  transform-origin: 0 0;
+  opacity: 1;
+  -webkit-transition: opacity var(--motion-fade-in-ms, 250ms) ease-out;
+  transition: opacity var(--motion-fade-in-ms, 250ms) ease-out;
+}
+
+/* hidden until the first state arrived (avoids flashing zeros in OBS) */
+.streak.is-loading {
+  opacity: 0;
+}
+
+/* ---- card -------------------------------------------------------------- */
+/* Slanted bar like the "banner" overlay of DBDRanked: only the background (::before) is skewed,
+   so the text stays upright. The skewed corners stick out by ~8px, hence the left margin. */
+.card {
+  position: relative;
+  display: -webkit-inline-box;
+  display: inline-flex;
+  -webkit-box-align: center;
+  align-items: center;
+  vertical-align: top;
+  box-sizing: border-box;
+  white-space: nowrap;
+  margin-left: var(--space-bleed, 8px);
+  padding: var(--space-card-pad-y, 12px) var(--space-card-pad-right, 34px) var(--space-card-pad-y, 12px) var(--space-card-pad-left, 32px);
+  -webkit-transform: translateZ(0);
+  transform: translateZ(0); /* own stacking context: the ::before stays behind the text */
+}
+
+.card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: -1;
+  background: -webkit-linear-gradient(100deg, rgba(14, 14, 18, 0.94) 40%, rgba(14, 14, 18, 0.7));
+  background: linear-gradient(100deg,
+    rgba(var(--color-card-rgb, 14, 14, 18), var(--card-alpha-start, 0.94)) 40%,
+    rgba(var(--color-card-rgb, 14, 14, 18), var(--card-alpha-end, 0.7)));
+  -webkit-transform: skewX(-9deg);
+  transform: skewX(-9deg);
+}
+
+/* big streak number on the left, separated from title + badges by a thin line */
+.streak-number {
+  -webkit-box-sizing: border-box;
+  box-sizing: border-box;
+  min-width: var(--size-streak-min-width, 40px);
+  margin-right: var(--space-card-gap, 18px);
+  padding-right: var(--space-streak-pad-right, 18px);
+  border-right: 2px solid rgba(255, 255, 255, 0.18); /* fallback */
+  border-right: 2px solid rgba(var(--color-divider-rgb, 255, 255, 255), var(--color-divider-opacity, 0.18));
+  color: var(--color-value, #fff);
+  font-size: var(--font-size-streak, 64px);
+  font-weight: var(--font-weight-streak, 800);
+  line-height: 1;
+  text-align: center;
+  -webkit-transform-origin: 40% 60%;
+  transform-origin: 40% 60%;
+}
+
+.title {
+  color: var(--color-title, #fff);
+  font-size: var(--font-size-title, 22px);
+  font-weight: var(--font-weight-title, 800);
+  letter-spacing: var(--letter-spacing-title, 1px);
+  line-height: 1.1;
+  margin-bottom: var(--space-title-gap, 7px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* empty title: the side only shows the badges */
+.title:empty {
+  display: none;
+}
+
+/* ---- badges ------------------------------------------------------------ */
+.badges {
+  display: -webkit-box;
+  display: flex;
+}
+
+.badge {
+  box-sizing: border-box;
+  height: var(--size-badge-height, 26px);
+  margin-right: var(--space-badge-gap, 10px);
+  padding: 0 var(--space-badge-pad-x, 10px);
+  border-radius: var(--radius-badge, 999px);
+  background: rgba(255, 255, 255, 0.1); /* fallback */
+  background: rgba(var(--color-badge-rgb, 255, 255, 255), var(--color-badge-opacity, 0.1));
+  display: -webkit-box;
+  display: flex;
+  -webkit-box-align: center;
+  align-items: center;
+}
+
+.badge:last-child {
+  margin-right: 0;
+}
+
+.badge-icon {
+  display: block;
+  -webkit-flex-shrink: 0;
+  flex-shrink: 0;
+  width: var(--size-badge-icon, 17px);
+  height: var(--size-badge-icon, 17px);
+  margin-right: var(--space-badge-icon-gap, 6px);
+  fill: none;
+  stroke: var(--color-accent, #00fbff);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.badge-value {
+  color: var(--color-value, #fff);
+  font-size: var(--font-size-badge-value, 16px);
+  font-weight: var(--font-weight-badge-value, 800);
+  letter-spacing: var(--letter-spacing-badge-value, 0.6px);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  display: inline-block;
+  -webkit-transform-origin: 0 60%;
+  transform-origin: 0 60%;
+}
+
+.badge-label {
+  color: var(--color-label, #fff);
+  opacity: var(--color-label-opacity, 0.6);
+  font-size: var(--font-size-badge-label, 12px);
+  font-weight: var(--font-weight-badge-label, 600);
+  line-height: 1;
+  margin-left: var(--space-badge-label-gap, 6px);
+}
+
+/* badge switched off in the settings: the remaining badges move together */
+.badge.is-hidden {
+  display: none;
+}
+
+/* ---- value change animation -------------------------------------------- */
+@-webkit-keyframes bump {
+  0%   { -webkit-transform: scale(1); }
+  35%  { -webkit-transform: scale(1.18); }
+  100% { -webkit-transform: scale(1); }
+}
+@keyframes bump {
+  0%   { transform: scale(1); }
+  35%  { transform: scale(1.18); }
+  100% { transform: scale(1); }
+}
+.bump {
+  -webkit-animation: bump var(--motion-bump-ms, 380ms) ease-out;
+  animation: bump var(--motion-bump-ms, 380ms) ease-out;
+}
+
+/* ---- debug (only with ?debug=1, never in the OBS image) ------------------ */
+.debug {
+  position: fixed;
+  left: 4px;
+  bottom: 2px;
+  font: 11px/1.3 Consolas, 'Courier New', monospace;
+  color: #ddd;
+  background: rgba(0, 0, 0, 0.55);
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+.debug[hidden] {
+  display: none;
+}
+.debug .dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-right: 4px;
+  background: var(--color-debug-bad, #ff5a5a);
+}
+.debug.online .dot {
+  background: var(--color-debug-ok, #38d27a);
+}
+.streak.debug-offline {
+  opacity: 0.45;
+}

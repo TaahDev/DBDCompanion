@@ -1,0 +1,18 @@
+[package]
+name = "server"
+description = "Local OBS server for DBD Overlays: embedded overlay pages, WebSocket live state, local action API (127.0.0.1 only)."
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum.workspace = true
+tokio.workspace = true
+rust-embed.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tokio-tungstenite.workspace = true
+futures-util.workspace = true
