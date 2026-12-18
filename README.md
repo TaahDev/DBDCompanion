@@ -19,8 +19,8 @@
 
 ## Download and start
 
-1. Download the latest ZIP file from the [Releases](https://github.com/TaahDev/DBDCompanion/releases) page and extract it.
-2. Start `dbdcompanion.exe` (Windows 10 or 11).
+1. Download the latest `DBDCompanion-vX.Y.Z.exe` from the [Releases](https://github.com/TaahDev/DBDCompanion/releases) page.
+2. Start it (Windows 10 or 11). If Windows shows a SmartScreen warning, click *More info → Run anyway*.
 3. Log matches with the buttons or the hotkeys.
 
 To see the overlay on top of the game, set Dead by Daylight to **Windowed Fullscreen (Borderless)**.

@@ -94,14 +94,10 @@ jobs:
         shell: pwsh
         run: |
           $v = $env:VERSION
-          $name = "DBDCompanion-v$v-windows-x64"
-          New-Item -ItemType Directory -Path $name | Out-Null
-          Copy-Item target/release/dbdcompanion.exe $name/
-          Copy-Item README.md $name/
-          Copy-Item LICENSE $name/
-          Compress-Archive -Path $name -DestinationPath "$name.zip"
-          $hash = (Get-FileHash "$name.zip" -Algorithm SHA256).Hash.ToLower()
-          "$hash  $name.zip" | Out-File -Encoding ascii "$name.zip.sha256"
+          $name = "DBDCompanion-v$v.exe"
+          Copy-Item target/release/dbdcompanion.exe $name
+          $hash = (Get-FileHash $name -Algorithm SHA256).Hash.ToLower()
+          "$hash  $name" | Out-File -Encoding ascii "$name.sha256"
           Write-Host "exe file version: $((Get-Item target/release/dbdcompanion.exe).VersionInfo.FileVersion)"
 
       - name: Commit version bump and tag
@@ -124,8 +120,8 @@ jobs:
           FLAGS=""
           if [ "${{ inputs.prerelease }}" = "true" ]; then FLAGS="--prerelease"; fi
           gh release create "v$VERSION" \
-            "DBDCompanion-v$VERSION-windows-x64.zip" \
-            "DBDCompanion-v$VERSION-windows-x64.zip.sha256" \
+            "DBDCompanion-v$VERSION.exe" \
+            "DBDCompanion-v$VERSION.exe.sha256" \
             --title "v$VERSION" \
             --notes-file release-notes.md \
             $FLAGS
