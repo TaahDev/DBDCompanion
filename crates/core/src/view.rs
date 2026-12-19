@@ -19,11 +19,12 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::duel::{DuelSnapshot, PLAYERS, TimerPhase, format_margin};
 use crate::killer::{KillerSnapshot, KillerStats};
 use crate::killers::killer_by_slug;
 use crate::settings::{
-    DEFAULT_ACCENT, DEFAULT_PORTRAIT_COLOR, KillerOverlaySettings, KillerTiles, OverlaySettings, VisibleTiles,
-    is_hex_color,
+    DEFAULT_ACCENT, DEFAULT_PORTRAIT_COLOR, DuelOverlaySettings, DuelTiles, KillerOverlaySettings, KillerTiles,
+    OverlaySettings, VisibleTiles, is_hex_color,
 };
 use crate::stats::{StatScope, StatsState};
 
@@ -155,14 +156,132 @@ impl Default for KillerOverlayView {
     }
 }
 
-/// What the OBS server pushes: the streak view with the killer view next to it, so every overlay
-/// page reads the same message. The streak fields stay at the top level (the streak page does not
-/// know about the killer part), the killer view is the `killer` object.
+/// Which side a player has in the current round of the 1v1 timer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DuelRole {
+    Survivor,
+    Killer,
+}
+
+/// One player panel of the 1v1 timer.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DuelPlayerView {
+    /// The typed name (or the default if it is empty).
+    pub name: String,
+    /// `None` once the match is complete (both have played both roles).
+    pub role: Option<DuelRole>,
+    /// Saved survivor time in milliseconds.
+    pub time_ms: Option<u64>,
+    /// Series score, including the current match if it is complete.
+    pub wins: u32,
+    /// Won the current (complete) match.
+    pub winner: bool,
+}
+
+/// The data of the 1v1 timer overlay: its look, the two players and the timer.
+///
+/// ```json
+/// {
+///   "title": "1v1 Timer", "accent": "#00FBFF", "scale": 1.0, "tile_opacity": 0.85,
+///   "tiles": { "role": true, "time": true, "wins": true },
+///   "players": [
+///     { "name": "You", "role": "killer", "time_ms": 91230, "wins": 1, "winner": false },
+///     { "name": "Opponent", "role": "survivor", "time_ms": null, "wins": 0, "winner": false }
+///   ],
+///   "phase": "running", "base_ms": 0, "started_unix_ms": 1767000000000,
+///   "status": "Round 2 · live", "complete": false, "winner": null
+/// }
+/// ```
+///
+/// The timer is not sent as a ticking number: while `phase` is `running` the page shows
+/// `base_ms + (now - started_unix_ms)`, otherwise `base_ms`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct DuelOverlayView {
+    pub title: String,
+    /// `#RRGGBB`, validated (safe to put into CSS).
+    pub accent: String,
+    pub scale: f64,
+    pub tile_opacity: f64,
+    pub tiles: DuelTiles,
+    pub players: [DuelPlayerView; PLAYERS],
+    pub phase: TimerPhase,
+    /// The frozen time (`stopped`) or the time before the running stretch (`running`).
+    pub base_ms: u64,
+    /// Wall-clock start (ms since 1970) of the running stretch.
+    pub started_unix_ms: Option<u64>,
+    /// One line under the timer, e.g. `Round 1 · ready` or `You wins by 12.34s`.
+    pub status: String,
+    /// Both players have a saved time.
+    pub complete: bool,
+    /// Index (0 or 1) of the player who won the complete match; `null` for a tie or an open match.
+    pub winner: Option<usize>,
+}
+
+impl DuelOverlayView {
+    pub fn new(duel: &DuelSnapshot, overlay: &DuelOverlaySettings) -> Self {
+        let complete = duel.is_complete();
+        let winner = duel.winner();
+        let players = std::array::from_fn(|i| DuelPlayerView {
+            name: overlay.player_name(i).to_string(),
+            role: if complete {
+                None
+            } else if i == duel.survivor {
+                Some(DuelRole::Survivor)
+            } else {
+                Some(DuelRole::Killer)
+            },
+            time_ms: duel.times[i],
+            wins: duel.wins[i],
+            winner: winner == Some(i),
+        });
+        let status = match (duel.phase, complete) {
+            (TimerPhase::Running, _) => format!("Round {} · live", duel.round()),
+            (TimerPhase::Stopped, _) => "Stopped · save the time".to_string(),
+            (TimerPhase::Idle, true) => match (winner, duel.margin_ms()) {
+                (Some(w), Some(margin)) => {
+                    format!("{} wins by {}", overlay.player_name(w), format_margin(margin))
+                }
+                _ => "It's a tie".to_string(),
+            },
+            (TimerPhase::Idle, false) => format!("Round {} · ready", duel.round()),
+        };
+        Self {
+            title: overlay.title.clone(),
+            accent: if is_hex_color(&overlay.accent_color) {
+                overlay.accent_color.to_ascii_uppercase()
+            } else {
+                DEFAULT_ACCENT.to_string()
+            },
+            scale: overlay.scale,
+            tile_opacity: overlay.tile_opacity,
+            tiles: overlay.tiles,
+            players,
+            phase: duel.phase,
+            base_ms: duel.base_ms,
+            started_unix_ms: duel.started.map(|c| c.unix_ms),
+            status,
+            complete,
+            winner,
+        }
+    }
+}
+
+impl Default for DuelOverlayView {
+    fn default() -> Self {
+        Self::new(&DuelSnapshot::default(), &DuelOverlaySettings::default())
+    }
+}
+
+/// What the OBS server pushes: the streak view with the other overlays' views next to it, so every
+/// overlay page reads the same message. The streak fields stay at the top level (the streak page
+/// does not know about the others), the killer view is the `killer` object, the 1v1 timer the `duel` object.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct AppView {
     #[serde(flatten)]
     pub streak: OverlayView,
     pub killer: KillerOverlayView,
+    pub duel: DuelOverlayView,
 }
 
 #[cfg(test)]
@@ -217,6 +336,56 @@ mod tests {
         assert!(json["killer"]["tiles"]["avg"].as_bool().unwrap());
         // round trip
         assert_eq!(serde_json::from_value::<AppView>(json).unwrap(), view);
+    }
+
+    #[test]
+    fn duel_view_describes_the_round() {
+        use crate::duel::{Clock, DuelAction, DuelModel};
+        let settings = DuelOverlaySettings { player_one: "Taah".into(), player_two: " ".into(), ..Default::default() };
+        let mut m = DuelModel::new();
+        let v = DuelOverlayView::new(&m.snapshot(), &settings);
+        assert_eq!((v.players[0].name.as_str(), v.players[1].name.as_str()), ("Taah", "Opponent"));
+        assert_eq!((v.players[0].role, v.players[1].role), (Some(DuelRole::Survivor), Some(DuelRole::Killer)));
+        assert_eq!((v.phase, v.status.as_str(), v.complete), (TimerPhase::Idle, "Round 1 · ready", false));
+        assert_eq!(v.started_unix_ms, None);
+
+        let clock = Clock::now();
+        m.apply(DuelAction::Start, clock);
+        let v = DuelOverlayView::new(&m.snapshot(), &settings);
+        assert_eq!((v.phase, v.status.as_str(), v.started_unix_ms), (TimerPhase::Running, "Round 1 · live", Some(clock.unix_ms)));
+
+        m.apply(DuelAction::Save, clock);
+        let v = DuelOverlayView::new(&m.snapshot(), &settings);
+        assert_eq!(v.players[0].time_ms, Some(0));
+        assert_eq!((v.players[0].role, v.players[1].role), (Some(DuelRole::Killer), Some(DuelRole::Survivor)));
+        assert_eq!(v.status, "Round 2 · ready");
+
+        m.apply(DuelAction::Start, clock);
+        m.apply(DuelAction::Stop, Clock { at: clock.at + std::time::Duration::from_millis(5_000), ..clock });
+        assert_eq!(DuelOverlayView::new(&m.snapshot(), &settings).status, "Stopped · save the time");
+        m.apply(DuelAction::Save, Clock { at: clock.at + std::time::Duration::from_millis(5_000), ..clock });
+        let v = DuelOverlayView::new(&m.snapshot(), &settings);
+        assert!(v.complete);
+        assert_eq!((v.winner, v.players[1].winner, v.players[0].wins, v.players[1].wins), (Some(1), true, 0, 1));
+        assert_eq!(v.players[0].role, None);
+        assert_eq!(v.status, "Opponent wins by 5.00s");
+    }
+
+    #[test]
+    fn duel_view_never_carries_invalid_colors() {
+        let o = DuelOverlaySettings { accent_color: "red;}</style>".into(), ..Default::default() };
+        assert_eq!(DuelOverlayView::new(&DuelSnapshot::default(), &o).accent, DEFAULT_ACCENT);
+    }
+
+    #[test]
+    fn app_view_carries_the_duel_view() {
+        let json = serde_json::to_value(AppView::default()).unwrap();
+        assert_eq!(json["duel"]["title"], "1v1 Timer");
+        assert_eq!(json["duel"]["phase"], "idle");
+        assert_eq!(json["duel"]["players"][0]["role"], "survivor");
+        assert_eq!(json["duel"]["players"][1]["role"], "killer");
+        assert!(json["duel"]["started_unix_ms"].is_null());
+        assert!(json["duel"]["tiles"]["wins"].as_bool().unwrap());
     }
 
     #[test]

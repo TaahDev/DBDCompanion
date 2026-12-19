@@ -3,7 +3,7 @@
 //! * `--log`          verbose log (debug level) echoed to stderr, in addition to the log file
 //! * `--quit-after N` quit after N seconds (automated tests)
 //! * `--minimized`  start hidden in the tray (used by the autostart entry)
-//! * `--tab overlay|obs|hotkeys|settings|info|appearance|killer|killer-appearance`  start on this tab (screenshots)
+//! * `--tab overlay|obs|hotkeys|settings|info|appearance|killer|killer-appearance|duel|duel-appearance`  start on this tab (screenshots)
 //!
 //! Environment: `DBD_OVERLAYS_DATA_DIR` moves config/stats/log (tests, portable use),
 //! `DBD_OVERLAYS_LOG=debug` is the same as `--log` without the stderr echo.
@@ -12,6 +12,7 @@
 
 mod assets;
 mod convert;
+mod duel_bar;
 mod killer_images;
 mod logging;
 mod model;
@@ -57,6 +58,8 @@ fn parse_args() -> Args {
                     Some("appearance") => 5,
                     Some("killer") => 6,
                     Some("killer-appearance") => 7,
+                    Some("duel") => 8,
+                    Some("duel-appearance") => 9,
                     _ => 0,
                 }
             }

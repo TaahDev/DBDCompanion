@@ -25,6 +25,10 @@ pub const OVERLAY_BASE_HEIGHT: u32 = 110;
 pub const KILLER_OVERLAY_BASE_WIDTH: u32 = 740;
 pub const KILLER_OVERLAY_BASE_HEIGHT: u32 = 110;
 
+/// Size of the 1v1 timer overlay window at scale 1.0: player, timer, player side by side.
+pub const DUEL_OVERLAY_BASE_WIDTH: u32 = 860;
+pub const DUEL_OVERLAY_BASE_HEIGHT: u32 = 124;
+
 pub const DEFAULT_ACCENT: &str = "#00FBFF";
 pub const DEFAULT_TITLE: &str = "Streak";
 /// Default title of the killer overlay: its streak counts 4K matches.
@@ -33,7 +37,14 @@ pub const DEFAULT_KILLER_TITLE: &str = "4K Streak";
 pub const DEFAULT_PORTRAIT_COLOR: &str = "#161214";
 /// Default title of the first versions (always upper-case), see [`OverlaySettings::upgrade_legacy_title`].
 const LEGACY_DEFAULT_TITLE: &str = "STREAK";
+/// Default title of the 1v1 timer overlay.
+pub const DEFAULT_DUEL_TITLE: &str = "1v1 Timer";
+/// Default player names of the 1v1 timer overlay.
+pub const DEFAULT_PLAYER_ONE: &str = "You";
+pub const DEFAULT_PLAYER_TWO: &str = "Opponent";
 pub const MAX_TITLE_CHARS: usize = 24;
+/// Longest player name (the overlay has room for about this many wide letters).
+pub const MAX_NAME_CHARS: usize = 16;
 pub const MIN_SCALE: f64 = 0.5;
 pub const MAX_SCALE: f64 = 3.0;
 /// Default port of the OBS server (same as `server::DEFAULT_PORT`).
@@ -46,7 +57,8 @@ pub const DEFAULT_SERVER_PORT: u16 = 47823;
 /// counter actions, Shift+F11/F12 for the overlay, Ctrl+Shift+F5 for the (undoable but
 /// "bigger") session reset. The killer streak overlay uses the same keys with another
 /// modifier: Ctrl+Alt+F5…F9 for 4K…0K, Ctrl+Alt+F10 for its undo and Ctrl+Shift+F11/F12
-/// for its overlay. They are only strings here – the app validates them with
+/// for its overlay. The 1v1 timer is the exception for the two keys pressed most often: plain F5 (start) and
+/// F6 (stop). Save, discard, switch survivor, new match, lock and show use Alt+Shift+F7…F12. They are only strings here – the app validates them with
 /// `hotkeys::KeyCombo` and reports conflicts.
 pub const fn default_hotkey(action: Action) -> &'static str {
     match action {
@@ -66,6 +78,14 @@ pub const fn default_hotkey(action: Action) -> &'static str {
         Action::KillerUndo => "Ctrl+Alt+F10",
         Action::ToggleKillerOverlayLock => "Ctrl+Shift+F11",
         Action::ToggleKillerOverlayVisible => "Ctrl+Shift+F12",
+        Action::DuelStart => "F5",
+        Action::DuelStop => "F6",
+        Action::DuelSave => "Alt+Shift+F7",
+        Action::DuelDiscard => "Alt+Shift+F8",
+        Action::DuelSwap => "Alt+Shift+F9",
+        Action::DuelNewMatch => "Alt+Shift+F10",
+        Action::ToggleDuelOverlayLock => "Alt+Shift+F11",
+        Action::ToggleDuelOverlayVisible => "Alt+Shift+F12",
     }
 }
 
@@ -80,6 +100,8 @@ pub struct Settings {
     pub overlay: OverlaySettings,
     /// The killer streak overlay (own look, position, lock and visibility).
     pub killer_overlay: KillerOverlaySettings,
+    /// The 1v1 timer overlay (player names, own look, position, lock and visibility).
+    pub duel_overlay: DuelOverlaySettings,
 }
 
 impl Default for Settings {
@@ -90,6 +112,7 @@ impl Default for Settings {
             server: ServerSettings::default(),
             overlay: OverlaySettings::default(),
             killer_overlay: KillerOverlaySettings::default(),
+            duel_overlay: DuelOverlaySettings::default(),
         }
     }
 }
@@ -122,6 +145,7 @@ impl Settings {
         self.server.sanitize();
         self.overlay.sanitize();
         self.killer_overlay.sanitize();
+        self.duel_overlay.sanitize();
     }
 }
 
@@ -343,6 +367,101 @@ impl KillerOverlaySettings {
     }
 }
 
+/// Which badges of the player panels of the 1v1 timer are shown.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DuelTiles {
+    /// "Survivor" / "Killer" next to the name.
+    pub role: bool,
+    /// The saved survivor time.
+    pub time: bool,
+    /// Wins of the series, next to the name.
+    pub wins: bool,
+}
+
+impl Default for DuelTiles {
+    fn default() -> Self {
+        Self { role: true, time: true, wins: true }
+    }
+}
+
+/// Look, player names and placement of the 1v1 timer overlay: player, big timer, player.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DuelOverlaySettings {
+    /// Small heading above the timer, shown exactly as typed.
+    pub title: String,
+    /// Name of the first player (you).
+    pub player_one: String,
+    /// Name of the second player (the opponent).
+    pub player_two: String,
+    /// Accent colour as `#RRGGBB`.
+    pub accent_color: String,
+    /// Scale factor, 0.5 … 3.0 (applies to the web overlay and the on-screen window).
+    pub scale: f64,
+    /// Opacity of the slanted bar, 0.0 … 1.0.
+    pub tile_opacity: f64,
+    pub tiles: DuelTiles,
+    /// Saved window position of the on-screen overlay; `None` = never moved (use default spot).
+    pub position: Option<OverlayPosition>,
+    /// Locked = click-through and fixed, unlocked = movable.
+    pub locked: bool,
+    /// On-screen overlay shown. (Does not affect the OBS browser source.)
+    pub visible: bool,
+}
+
+impl Default for DuelOverlaySettings {
+    fn default() -> Self {
+        Self {
+            title: DEFAULT_DUEL_TITLE.to_string(),
+            player_one: DEFAULT_PLAYER_ONE.to_string(),
+            player_two: DEFAULT_PLAYER_TWO.to_string(),
+            accent_color: DEFAULT_ACCENT.to_string(),
+            scale: 1.0,
+            tile_opacity: 0.85,
+            tiles: DuelTiles::default(),
+            position: None,
+            locked: true,
+            // Off until the user turns it on: a new bar must not appear on top of the other
+            // overlays of an existing installation after an update.
+            visible: false,
+        }
+    }
+}
+
+impl DuelOverlaySettings {
+    /// Window size in physical pixels for the current scale at `dpi_scale`, rounded up.
+    pub fn window_size_px(&self, dpi_scale: f64) -> (u32, u32) {
+        let f = self.scale * dpi_scale.max(0.1);
+        (
+            (f64::from(DUEL_OVERLAY_BASE_WIDTH) * f).ceil() as u32,
+            (f64::from(DUEL_OVERLAY_BASE_HEIGHT) * f).ceil() as u32,
+        )
+    }
+
+    /// Name of player `index` (0 or 1) as shown: the typed name, or the default if it is empty.
+    pub fn player_name(&self, index: usize) -> &str {
+        let (typed, default) = if index == 0 {
+            (&self.player_one, DEFAULT_PLAYER_ONE)
+        } else {
+            (&self.player_two, DEFAULT_PLAYER_TWO)
+        };
+        if typed.trim().is_empty() { default } else { typed }
+    }
+
+    pub fn sanitize(&mut self) {
+        let clean = |s: &str, max: usize| -> String {
+            s.trim().chars().filter(|c| !c.is_control()).take(max).collect::<String>().trim().to_string()
+        };
+        self.title = clean(&self.title, MAX_TITLE_CHARS);
+        self.player_one = clean(&self.player_one, MAX_NAME_CHARS);
+        self.player_two = clean(&self.player_two, MAX_NAME_CHARS);
+        self.accent_color = normalized_hex(&self.accent_color, DEFAULT_ACCENT);
+        self.scale = clamp_finite(self.scale, MIN_SCALE, MAX_SCALE, 1.0);
+        self.tile_opacity = clamp_finite(self.tile_opacity, 0.0, 1.0, 0.85);
+    }
+}
+
 /// `#RRGGBB` in upper case, or `fallback` if `s` is not a valid colour.
 fn normalized_hex(s: &str, fallback: &str) -> String {
     if is_hex_color(s) { s.to_ascii_uppercase() } else { fallback.to_string() }
@@ -381,6 +500,32 @@ mod tests {
     }
 
     #[test]
+    fn duel_overlay_defaults_and_sanitize() {
+        let mut d = DuelOverlaySettings::default();
+        assert_eq!((d.title.as_str(), d.player_one.as_str(), d.player_two.as_str()), ("1v1 Timer", "You", "Opponent"));
+        assert!(d.locked && !d.visible, "hidden until the user turns it on");
+        assert_eq!(d.window_size_px(1.0), (860, 124));
+        d.scale = f64::NAN;
+        d.accent_color = "url(x)".into();
+        d.player_one = format!("  {}\n", "x".repeat(60));
+        d.player_two = "   ".into();
+        d.sanitize();
+        assert_eq!(d.scale, 1.0);
+        assert_eq!(d.accent_color, DEFAULT_ACCENT);
+        assert_eq!(d.player_one.chars().count(), MAX_NAME_CHARS);
+        assert_eq!(d.player_two, "");
+        assert_eq!(d.player_name(1), "Opponent", "an empty name falls back to the default");
+        assert_eq!(d.player_name(0).chars().count(), MAX_NAME_CHARS);
+    }
+
+    #[test]
+    fn old_config_without_a_duel_section_gets_the_defaults() {
+        let s: Settings = toml::from_str("[overlay]\ntitle = \"RUN\"\n").unwrap();
+        assert_eq!(s.duel_overlay, DuelOverlaySettings::default());
+        assert!(!s.duel_overlay.visible, "an update must not pop up a new overlay");
+    }
+
+    #[test]
     fn old_config_without_a_killer_section_gets_the_defaults() {
         let s: Settings = toml::from_str("[overlay]\ntitle = \"RUN\"\n").unwrap();
         assert_eq!(s.overlay.title, "RUN");
@@ -402,7 +547,9 @@ mod tests {
     fn default_hotkeys_do_not_use_plain_game_keys() {
         for a in Action::ALL {
             let c = default_hotkey(a);
-            assert!(c.contains("+F"), "{c} should be a modifier + F-key combination");
+            // The 1v1 timer's start and stop are plain F-keys on purpose; everything else needs a modifier.
+            let plain_f_key = matches!(a, Action::DuelStart | Action::DuelStop) && c.starts_with('F');
+            assert!(c.contains("+F") || plain_f_key, "{c} should be a modifier + F-key combination");
         }
     }
 

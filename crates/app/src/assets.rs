@@ -5,12 +5,13 @@ use std::borrow::Cow;
 
 use gpui_kit::*;
 
-const OVERLAY_ICONS: [(&str, &[u8]); 5] = [
+const OVERLAY_ICONS: [(&str, &[u8]); 6] = [
     ("icons/flame.svg", include_bytes!("../assets/icons/flame.svg")),
     ("icons/trophy.svg", include_bytes!("../assets/icons/trophy.svg")),
     ("icons/swords.svg", include_bytes!("../assets/icons/swords.svg")),
     ("icons/door-open.svg", include_bytes!("../assets/icons/door-open.svg")),
     ("icons/skull.svg", include_bytes!("../assets/icons/skull.svg")),
+    ("icons/timer.svg", include_bytes!("../assets/icons/timer.svg")),
 ];
 
 /// Montserrat (SIL OFL 1.1, The Montserrat Project Authors) as two single-weight families, cut from

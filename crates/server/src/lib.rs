@@ -8,7 +8,7 @@
 //! Endpoints:
 //! | Route | |
 //! |---|---|
-//! | `GET /overlay/{name}` | overlay page (embedded from `web/overlay-{name}/`), e.g. `streak`, `killer-streak` |
+//! | `GET /overlay/{name}` | overlay page (embedded from `web/overlay-{name}/`), e.g. `streak`, `killer-streak`, `duel` |
 //! | `GET /assets/{*path}` | embedded files from `web/` (fonts, js, css, …) |
 //! | `GET /assets/tokens.css` | CSS variables generated from `web/tokens.json` |
 //! | `GET /ws` | WebSocket: `{"type":"state","data":…}` on connect + on change |

@@ -1,0 +1,312 @@
+/* 1v1 timer overlay: the streak bar (streak.css) with two player panels around a big timer.
+   Conservative CSS on purpose (OBS ships an older Chromium). */
+
+.duel {
+  width: 860px;
+  height: 124px;
+}
+
+.duel .card {
+  box-sizing: border-box;
+  height: 124px;
+  padding: 0 26px 0 24px;
+  /* the skewed corners stick out by ~10px at this height: keep room on both sides so nothing is cut off */
+  margin-left: 12px;
+}
+
+.is-hidden {
+  display: none !important;
+}
+
+/* ---- player panels ------------------------------------------------------ */
+.player {
+  -webkit-flex: none;
+  flex: none;
+  width: 235px;
+  min-width: 0;
+  display: -webkit-box;
+  display: flex;
+  -webkit-box-orient: vertical;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-justify-content: center;
+  justify-content: center;
+  -webkit-transition: opacity 250ms ease-out;
+  transition: opacity 250ms ease-out;
+}
+
+.player.right {
+  -webkit-align-items: flex-end;
+  align-items: flex-end;
+  text-align: right;
+}
+
+.name-row {
+  display: -webkit-box;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  max-width: 100%;
+  margin-bottom: 9px;
+}
+
+.player.right .name-row {
+  -webkit-flex-direction: row-reverse;
+  flex-direction: row-reverse;
+}
+
+.player-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-title, #fff);
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  line-height: 1.2;
+}
+
+/* trophies of the series */
+.wins {
+  -webkit-flex: none;
+  flex: none;
+  display: -webkit-inline-box;
+  display: inline-flex;
+  -webkit-align-items: center;
+  align-items: center;
+  margin-left: 10px;
+  color: var(--color-accent, #00fbff);
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.player.right .wins {
+  margin-left: 0;
+  margin-right: 10px;
+}
+
+.wins svg {
+  display: block;
+  width: 15px;
+  height: 15px;
+  margin-right: 4px;
+  fill: none;
+  stroke: var(--color-accent, #00fbff);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.pills {
+  display: -webkit-box;
+  display: flex;
+}
+
+.player.right .pills {
+  -webkit-justify-content: flex-end;
+  justify-content: flex-end;
+}
+
+/* the generic .badge of streak.css has a right margin; the right panel mirrors it */
+.pills .badge {
+  margin-right: 8px;
+}
+.pills .badge:last-child {
+  margin-right: 0;
+}
+.player.right .pills .badge {
+  margin-right: 0;
+  margin-left: 8px;
+}
+.player.right .pills .badge:first-child {
+  margin-left: 0;
+}
+
+.badge-icon line,
+.badge-icon circle {
+  fill: none;
+}
+
+.role-text {
+  color: var(--color-value, #fff);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  line-height: 1;
+}
+
+.time-text {
+  color: var(--color-value, #fff);
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.time-text.is-empty {
+  opacity: 0.4;
+}
+
+/* only the matching role icon */
+.role-badge .icon-survivor,
+.role-badge .icon-killer {
+  display: none;
+}
+.player.is-survivor .role-badge .icon-survivor,
+.player.is-killer .role-badge .icon-killer {
+  display: block;
+}
+
+/* the player who is the survivor right now */
+.player.is-survivor .role-badge {
+  background: rgba(var(--accent-rgb, 0, 251, 255), 0.24);
+}
+.player.is-killer {
+  opacity: 0.78;
+}
+
+/* result of a complete match */
+.player.is-loser {
+  opacity: 0.6;
+}
+.player.is-winner .time-badge {
+  background: var(--color-accent, #00fbff);
+}
+.player.is-winner .time-text {
+  color: #0e0e12;
+}
+.player.is-winner .time-badge .badge-icon {
+  stroke: #0e0e12;
+}
+
+/* ---- separators and the centre ------------------------------------------ */
+.sep {
+  -webkit-flex: none;
+  flex: none;
+  width: 2px;
+  height: 72px;
+  margin: 0 13px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.center {
+  -webkit-flex: none;
+  flex: none;
+  width: 260px;
+  display: -webkit-box;
+  display: flex;
+  -webkit-box-orient: vertical;
+  -webkit-flex-direction: column;
+  flex-direction: column;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-justify-content: center;
+  justify-content: center;
+}
+
+.duel-title {
+  max-width: 100%;
+  margin-bottom: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 2px;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.duel-title:empty {
+  display: none;
+}
+
+/* every character has a fixed width: the digits do not jitter while the timer runs */
+.timer {
+  height: 52px;
+  color: var(--color-value, #fff);
+  font-size: 52px;
+  font-weight: 800;
+  line-height: 52px;
+  white-space: nowrap;
+  -webkit-transition: opacity 250ms ease-out, color 250ms ease-out;
+  transition: opacity 250ms ease-out, color 250ms ease-out;
+}
+
+.timer .ch,
+.timer .sc {
+  display: inline-block;
+  text-align: center;
+}
+.timer .ch {
+  width: 0.68em;
+}
+.timer .sc {
+  width: 0.34em;
+}
+
+.phase-idle .timer {
+  opacity: 0.5;
+}
+.phase-stopped .timer {
+  color: var(--color-accent, #00fbff);
+}
+
+.status {
+  max-width: 100%;
+  margin-top: 6px;
+  display: -webkit-box;
+  display: flex;
+  -webkit-align-items: center;
+  align-items: center;
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.status #status-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.status .dot {
+  -webkit-flex: none;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: #71717a;
+}
+
+.phase-running .status .dot {
+  background: var(--color-accent, #00fbff);
+  -webkit-animation: duel-pulse 1.1s ease-in-out infinite;
+  animation: duel-pulse 1.1s ease-in-out infinite;
+}
+.phase-stopped .status .dot {
+  background: #ffb84d;
+}
+.is-complete .status {
+  color: var(--color-accent, #00fbff);
+}
+.is-complete .status .dot {
+  background: var(--color-accent, #00fbff);
+}
+
+@-webkit-keyframes duel-pulse {
+  0%, 100% { opacity: 1; -webkit-transform: scale(1); }
+  50% { opacity: 0.35; -webkit-transform: scale(0.7); }
+}
+@keyframes duel-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.7); }
+}

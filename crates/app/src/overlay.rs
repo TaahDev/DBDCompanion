@@ -6,13 +6,16 @@
 //! right edges are slanted by 9°, the current streak as a big number on the left and, beside it, the
 //! editable title in heavy Montserrat above a row of pill badges – Best, Total, Escape – each with an
 //! accent-coloured icon, the number and a small label. The killer streak overlay is the same bar
-//! with the portrait of the selected killer on the right and "Avg" instead of "Escape".
+//! with the portrait of the selected killer on the right and "Avg" instead of "Escape". The 1v1
+//! timer is drawn by `duel_bar` on the same bar.
 
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use dbd_core::{
-    KILLER_OVERLAY_BASE_HEIGHT, KILLER_OVERLAY_BASE_WIDTH, KillerOverlayView, OVERLAY_BASE_HEIGHT,
-    OVERLAY_BASE_WIDTH, OverlayPosition, OverlayView, Settings, app_info,
+    DUEL_OVERLAY_BASE_HEIGHT, DUEL_OVERLAY_BASE_WIDTH, DuelOverlayView, KILLER_OVERLAY_BASE_HEIGHT,
+    KILLER_OVERLAY_BASE_WIDTH, KillerOverlayView, OVERLAY_BASE_HEIGHT, OVERLAY_BASE_WIDTH, OverlayPosition,
+    OverlayView, Settings, app_info,
 };
 use gpui_kit::prelude::*;
 use gpui_kit::*;
@@ -20,6 +23,7 @@ use overlay_win::{OverlayOptions, OverlayWindow};
 
 use crate::assets::{FONT_HEAVY, FONT_SEMI};
 use crate::convert::{parse_hex_color, to_placement};
+use crate::duel_bar;
 use crate::killer_images;
 use crate::model::AppModel;
 
@@ -28,16 +32,21 @@ use crate::model::AppModel;
 pub enum OverlayId {
     Streak,
     Killer,
+    Duel,
 }
 
 impl OverlayId {
-    pub const ALL: [OverlayId; 2] = [OverlayId::Streak, OverlayId::Killer];
+    pub const ALL: [OverlayId; 3] = [OverlayId::Streak, OverlayId::Killer, OverlayId::Duel];
+
+    /// Number of overlays (length of the per-overlay arrays).
+    pub const COUNT: usize = Self::ALL.len();
 
     /// Position in per-overlay arrays.
     pub const fn index(self) -> usize {
         match self {
             OverlayId::Streak => 0,
             OverlayId::Killer => 1,
+            OverlayId::Duel => 2,
         }
     }
 
@@ -45,6 +54,7 @@ impl OverlayId {
         match self {
             OverlayId::Streak => app_info::overlay_window_title(),
             OverlayId::Killer => app_info::killer_overlay_window_title(),
+            OverlayId::Duel => app_info::duel_overlay_window_title(),
         }
     }
 }
@@ -83,6 +93,13 @@ impl WindowSpec {
                 locked: s.killer_overlay.locked,
                 visible: s.killer_overlay.visible,
             },
+            OverlayId::Duel => Self {
+                base: (DUEL_OVERLAY_BASE_WIDTH, DUEL_OVERLAY_BASE_HEIGHT),
+                scale: s.duel_overlay.scale,
+                position: s.duel_overlay.position.clone(),
+                locked: s.duel_overlay.locked,
+                visible: s.duel_overlay.visible,
+            },
         }
     }
 
@@ -94,11 +111,11 @@ impl WindowSpec {
 }
 
 const BAR_RGB: u32 = 0x0E0E12;
-const WHITE: u32 = 0xFFFFFF;
+pub(crate) const WHITE: u32 = 0xFFFFFF;
 /// Badge background: white at 10 %.
-const BADGE_BG: u32 = 0xFFFFFF1A;
+pub(crate) const BADGE_BG: u32 = 0xFFFFFF1A;
 /// Thin line between the streak number and the rest: white at 18 %.
-const DIVIDER: u32 = 0xFFFFFF2E;
+pub(crate) const DIVIDER: u32 = 0xFFFFFF2E;
 /// Badge label: white at 60 %.
 const LABEL_COLOR: u32 = 0xFFFFFF99;
 /// Opacity setting at which the bar has exactly the gradient of the design (0.94 → 0.70).
@@ -106,9 +123,14 @@ const DESIGN_OPACITY: f32 = 0.85;
 /// Slant of the left and right edge.
 const SKEW_DEG: f32 = 9.0;
 
+/// Redraw interval of the 1v1 timer while it runs (about 25 frames per second).
+const TIMER_TICK: Duration = Duration::from_millis(40);
+
 pub struct OverlayRoot {
     model: Entity<AppModel>,
     id: OverlayId,
+    /// A task redraws the overlay while the 1v1 timer runs (idle overlays redraw on changes only).
+    ticking: bool,
     _subs: Vec<Subscription>,
 }
 
@@ -119,7 +141,57 @@ impl OverlayRoot {
         subs.push(cx.observe_window_bounds(window, move |this, _, cx| {
             this.model.update(cx, |m, cx| m.note_overlay_bounds_changed(id, cx));
         }));
-        Self { model, id, _subs: subs }
+        Self { model, id, ticking: false, _subs: subs }
+    }
+
+    /// Starts the task that redraws the overlay every [`TIMER_TICK`] for as long as the 1v1 timer
+    /// runs. It ends by itself when the timer stops, so an idle overlay costs nothing.
+    fn ensure_ticker(&mut self, cx: &mut Context<Self>) {
+        if self.ticking {
+            return;
+        }
+        self.ticking = true;
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(TIMER_TICK).await;
+                let keep = this.update(cx, |this, cx| {
+                    let m = this.model.read(cx);
+                    let running = m.snapshot.duel.is_running();
+                    // a hidden window needs no frames
+                    let visible = m.window_spec(this.id).visible;
+                    if !running {
+                        this.ticking = false;
+                    }
+                    if running && visible {
+                        cx.notify();
+                    }
+                    running
+                });
+                if !matches!(keep, Ok(true)) {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    /// The bar of the 1v1 timer (plus scale, lock and accent colour for the frame around it).
+    fn duel_card(&mut self, cx: &mut Context<Self>) -> (Div, f32, bool, u32) {
+        let (duel, settings) = {
+            let snap = &self.model.read(cx).snapshot;
+            (snap.duel.clone(), snap.settings.clone())
+        };
+        let o = &settings.duel_overlay;
+        let view = DuelOverlayView::new(&duel, o);
+        let running = duel.is_running();
+        if running {
+            self.ensure_ticker(cx);
+        }
+        let elapsed = duel.elapsed_ms(Instant::now());
+        let pulse = if running { duel_bar::pulse(elapsed) } else { 1.0 };
+        let scale = o.scale as f32;
+        let accent = parse_hex_color(&view.accent).unwrap_or(0x00FBFF);
+        (duel_bar::card(&view, elapsed, pulse, scale), scale, o.locked, accent)
     }
 }
 
@@ -220,7 +292,7 @@ fn portrait_element(s: f32, p: Portrait) -> Div {
 
 /// The slanted, gradient bar behind title and badges: a parallelogram that fills the card and
 /// sticks out by `tan(9°) * height / 2` (≈ 7 px) on both sides (like `skewX(-9deg)` in CSS).
-fn bar_background(opacity: f32, bleed: Pixels) -> impl IntoElement {
+pub(crate) fn bar_background(opacity: f32, bleed: Pixels) -> impl IntoElement {
     let k = opacity.clamp(0., 1.) / DESIGN_OPACITY;
     let alpha = move |a: f32| (a * k).min(1.0);
     let color = move |a: f32| rgba((BAR_RGB << 8) | (alpha(a) * 255.0).round() as u32);
@@ -279,79 +351,89 @@ fn badge(s: f32, icon: &'static str, value: String, label: &'static str, accent:
         )
 }
 
+/// The card of the streak and killer streak overlays: big number, title, badges, portrait.
+fn bar_card(bar: Bar, s: f32) -> Div {
+    let u = move |x: f32| px(x * s);
+    let accent = bar.accent;
+
+    let mut badges = div().flex().gap(u(10.));
+    for (icon, value, label) in &bar.badges {
+        badges = badges.child(badge(s, *icon, value.clone(), *label, accent));
+    }
+    let has_badges = !bar.badges.is_empty();
+
+    // right of the number: title above the badges
+    let side = div()
+        .flex()
+        .flex_col()
+        .flex_none()
+        .when(!bar.title.is_empty(), |d| {
+            d.child(
+                div()
+                    .when(has_badges, |t| t.mb(u(7.)))
+                    .font_family(FONT_HEAVY)
+                    .text_size(u(22.))
+                    .line_height(u(24.))
+                    .text_color(rgb(WHITE))
+                    .whitespace_nowrap()
+                    .child(bar.title.clone()),
+            )
+        })
+        .when(has_badges, |d| d.child(badges));
+
+    // big streak number with a thin divider line on its right
+    let number = div()
+        .flex()
+        .flex_none()
+        .justify_center()
+        .min_w(u(40.))
+        .mr(u(18.))
+        .pr(u(18.))
+        .border_r_2()
+        .border_color(rgba(DIVIDER))
+        .font_family(FONT_HEAVY)
+        .text_size(u(64.))
+        .line_height(u(68.))
+        .text_color(rgb(WHITE))
+        .child(bar.number.to_string());
+
+    div()
+        .relative()
+        .flex()
+        .flex_none()
+        .items_center()
+        .py(u(12.))
+        .pl(u(32.))
+        .pr(u(34.))
+        .child(bar_background(bar.opacity, u(12.)))
+        .child(number)
+        .child(side)
+        .when_some(bar.portrait, |d, p| d.child(portrait_element(s, p)))
+}
+
 impl Render for OverlayRoot {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let snap = &self.model.read(cx).snapshot;
-        let (bar, scale, locked) = match self.id {
-            OverlayId::Streak => {
-                let o = &snap.settings.overlay;
-                (Bar::streak(&snap.overlay_view()), o.scale as f32, o.locked)
+        let (card, s, locked, accent) = match self.id {
+            OverlayId::Streak | OverlayId::Killer => {
+                let snap = &self.model.read(cx).snapshot;
+                let (bar, scale, locked) = if self.id == OverlayId::Streak {
+                    let o = &snap.settings.overlay;
+                    (Bar::streak(&snap.overlay_view()), o.scale as f32, o.locked)
+                } else {
+                    let o = &snap.settings.killer_overlay;
+                    (Bar::killer(&snap.killer_view()), o.scale as f32, o.locked)
+                };
+                let accent = bar.accent;
+                (bar_card(bar, scale), scale, locked, accent)
             }
-            OverlayId::Killer => {
-                let o = &snap.settings.killer_overlay;
-                (Bar::killer(&snap.killer_view()), o.scale as f32, o.locked)
-            }
+            OverlayId::Duel => self.duel_card(cx),
         };
-        let s = scale;
         let u = move |x: f32| px(x * s);
-        let accent = bar.accent;
 
-        let mut badges = div().flex().gap(u(10.));
-        for (icon, value, label) in &bar.badges {
-            badges = badges.child(badge(s, *icon, value.clone(), *label, accent));
-        }
-        let has_badges = !bar.badges.is_empty();
-
-        // right of the number: title above the badges
-        let side = div()
-            .flex()
-            .flex_col()
-            .flex_none()
-            .when(!bar.title.is_empty(), |d| {
-                d.child(
-                    div()
-                        .when(has_badges, |t| t.mb(u(7.)))
-                        .font_family(FONT_HEAVY)
-                        .text_size(u(22.))
-                        .line_height(u(24.))
-                        .text_color(rgb(WHITE))
-                        .whitespace_nowrap()
-                        .child(bar.title.clone()),
-                )
-            })
-            .when(has_badges, |d| d.child(badges));
-
-        // big streak number with a thin divider line on its right
-        let number = div()
-            .flex()
-            .flex_none()
-            .justify_center()
-            .min_w(u(40.))
-            .mr(u(18.))
-            .pr(u(18.))
-            .border_r_2()
-            .border_color(rgba(DIVIDER))
-            .font_family(FONT_HEAVY)
-            .text_size(u(64.))
-            .line_height(u(68.))
-            .text_color(rgb(WHITE))
-            .child(bar.number.to_string());
-
-        let card = div()
-            .relative()
-            .flex()
-            .flex_none()
-            .items_center()
-            .py(u(12.))
-            .pl(u(32.))
-            .pr(u(34.))
-            .child(bar_background(bar.opacity, u(12.)))
-            .child(number)
-            .child(side)
-            .when_some(bar.portrait, |d, p| d.child(portrait_element(s, p)));
-
-        // left margin: the slanted corners of the bar stick out to the left
-        let content = div().size_full().flex().items_start().pl(u(8.)).child(card);
+        // left margin: the slanted corners of the bar stick out to the left (the taller 1v1 bar by
+        // ~10 px, so it needs a bit more and a narrower card to keep its right corners inside)
+        let margin = if self.id == OverlayId::Duel { 12. } else { 8. };
+        let content = div().size_full().flex().items_start().pl(u(margin)).child(card);
 
         let root = div()
             .id("overlay-root")
@@ -383,10 +465,6 @@ impl Render for OverlayRoot {
     }
 }
 
-/// Where a never-moved killer overlay goes: the default spot of the streak overlay, shifted down
-/// by this many logical pixels (its height plus a gap), so both do not sit on top of each other.
-const KILLER_DEFAULT_OFFSET: f64 = 140.0;
-
 /// Places the window according to the saved position and sizes it for the current DPI. The
 /// DPI can change by moving the window to another monitor, so size and position are settled
 /// in two rounds. Must not run inside an `App` borrow (see `AppModel::apply_overlay_window`).
@@ -396,11 +474,10 @@ pub fn place_and_size(ow: &OverlayWindow, id: OverlayId, spec: &WindowSpec) {
         let (w, h) = spec.size_px(ow.scale_factor());
         (w as i32, h as i32)
     };
+    // A never-moved overlay goes to the default spot (top left), the same for every overlay: only
+    // the one whose page is open is shown, so they do not need to avoid each other.
     let place = |ow: &OverlayWindow, size: (i32, i32)| {
-        let (x, y) = ow.restore_placement(saved.as_ref(), size);
-        if saved.is_none() && id == OverlayId::Killer {
-            ow.set_position(x, y + (KILLER_DEFAULT_OFFSET * ow.scale_factor()).round() as i32);
-        }
+        ow.restore_placement(saved.as_ref(), size);
     };
     let first = size(ow);
     ow.set_size(first.0, first.1);

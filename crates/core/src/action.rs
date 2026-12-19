@@ -9,6 +9,8 @@ use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
 
+use crate::duel::DuelAction;
+
 /// A user-triggerable action.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -50,6 +52,22 @@ pub enum Action {
     ToggleKillerOverlayLock,
     /// Show/hide the on-screen killer overlay. Settings only.
     ToggleKillerOverlayVisible,
+    /// 1v1 timer: starts the timer at 00:00.00.
+    DuelStart,
+    /// 1v1 timer: stops the timer, the time stays on the display.
+    DuelStop,
+    /// 1v1 timer: saves the time for the current survivor.
+    DuelSave,
+    /// 1v1 timer: throws the time away without saving it.
+    DuelDiscard,
+    /// 1v1 timer: the other player becomes the survivor.
+    DuelSwap,
+    /// 1v1 timer: clears the saved times, back to round 1.
+    DuelNewMatch,
+    /// Lock/unlock the on-screen 1v1 timer overlay. Settings only.
+    ToggleDuelOverlayLock,
+    /// Show/hide the on-screen 1v1 timer overlay. Settings only.
+    ToggleDuelOverlayVisible,
 }
 
 /// The overlay an action belongs to (groups the hotkey list).
@@ -57,15 +75,17 @@ pub enum Action {
 pub enum ActionGroup {
     Streak,
     Killer,
+    Duel,
 }
 
 impl ActionGroup {
-    pub const ALL: [ActionGroup; 2] = [ActionGroup::Streak, ActionGroup::Killer];
+    pub const ALL: [ActionGroup; 3] = [ActionGroup::Streak, ActionGroup::Killer, ActionGroup::Duel];
 
     pub const fn display_name(self) -> &'static str {
         match self {
             ActionGroup::Streak => "Streak overlay",
             ActionGroup::Killer => "Killer streak overlay",
+            ActionGroup::Duel => "1v1 timer overlay",
         }
     }
 }
@@ -90,6 +110,8 @@ pub enum SettingToggle {
     OverlayVisible,
     KillerOverlayLock,
     KillerOverlayVisible,
+    DuelOverlayLock,
+    DuelOverlayVisible,
 }
 
 /// What kind of change an [`Action`] causes. Lets callers handle the families
@@ -104,13 +126,15 @@ pub enum ActionClass {
     KillerMatch(u8),
     /// Reverts the last killer match.
     KillerUndo,
+    /// Operates the 1v1 timer.
+    Duel(DuelAction),
     /// Only changes a setting.
     Setting(SettingToggle),
 }
 
 impl Action {
     /// All actions in display order (buttons, hotkey list in the settings).
-    pub const ALL: [Action; 16] = [
+    pub const ALL: [Action; 24] = [
         Action::Escape,
         Action::Death,
         Action::Undo,
@@ -127,6 +151,14 @@ impl Action {
         Action::KillerUndo,
         Action::ToggleKillerOverlayLock,
         Action::ToggleKillerOverlayVisible,
+        Action::DuelStart,
+        Action::DuelStop,
+        Action::DuelSave,
+        Action::DuelDiscard,
+        Action::DuelSwap,
+        Action::DuelNewMatch,
+        Action::ToggleDuelOverlayLock,
+        Action::ToggleDuelOverlayVisible,
     ];
 
     /// Stable machine name (`"escape"`, `"streak_plus"`, …).
@@ -148,6 +180,14 @@ impl Action {
             Action::KillerUndo => "killer_undo",
             Action::ToggleKillerOverlayLock => "toggle_killer_overlay_lock",
             Action::ToggleKillerOverlayVisible => "toggle_killer_overlay_visible",
+            Action::DuelStart => "duel_start",
+            Action::DuelStop => "duel_stop",
+            Action::DuelSave => "duel_save",
+            Action::DuelDiscard => "duel_discard",
+            Action::DuelSwap => "duel_swap",
+            Action::DuelNewMatch => "duel_new_match",
+            Action::ToggleDuelOverlayLock => "toggle_duel_overlay_lock",
+            Action::ToggleDuelOverlayVisible => "toggle_duel_overlay_visible",
         }
     }
 
@@ -170,6 +210,14 @@ impl Action {
             Action::KillerUndo => "Killer undo",
             Action::ToggleKillerOverlayLock => "Lock/unlock killer overlay",
             Action::ToggleKillerOverlayVisible => "Show/hide killer overlay",
+            Action::DuelStart => "Start timer",
+            Action::DuelStop => "Stop timer",
+            Action::DuelSave => "Save time",
+            Action::DuelDiscard => "Discard time",
+            Action::DuelSwap => "Switch survivor",
+            Action::DuelNewMatch => "New match",
+            Action::ToggleDuelOverlayLock => "Lock/unlock 1v1 overlay",
+            Action::ToggleDuelOverlayVisible => "Show/hide 1v1 overlay",
         }
     }
 
@@ -192,6 +240,14 @@ impl Action {
             | Action::KillerUndo
             | Action::ToggleKillerOverlayLock
             | Action::ToggleKillerOverlayVisible => ActionGroup::Killer,
+            Action::DuelStart
+            | Action::DuelStop
+            | Action::DuelSave
+            | Action::DuelDiscard
+            | Action::DuelSwap
+            | Action::DuelNewMatch
+            | Action::ToggleDuelOverlayLock
+            | Action::ToggleDuelOverlayVisible => ActionGroup::Duel,
         }
     }
 
@@ -214,6 +270,14 @@ impl Action {
             Action::KillerUndo => ActionClass::KillerUndo,
             Action::ToggleKillerOverlayLock => ActionClass::Setting(SettingToggle::KillerOverlayLock),
             Action::ToggleKillerOverlayVisible => ActionClass::Setting(SettingToggle::KillerOverlayVisible),
+            Action::DuelStart => ActionClass::Duel(DuelAction::Start),
+            Action::DuelStop => ActionClass::Duel(DuelAction::Stop),
+            Action::DuelSave => ActionClass::Duel(DuelAction::Save),
+            Action::DuelDiscard => ActionClass::Duel(DuelAction::Discard),
+            Action::DuelSwap => ActionClass::Duel(DuelAction::SwapSurvivor),
+            Action::DuelNewMatch => ActionClass::Duel(DuelAction::NewMatch),
+            Action::ToggleDuelOverlayLock => ActionClass::Setting(SettingToggle::DuelOverlayLock),
+            Action::ToggleDuelOverlayVisible => ActionClass::Setting(SettingToggle::DuelOverlayVisible),
         }
     }
 
@@ -315,7 +379,15 @@ mod tests {
                 "killer_0k",
                 "killer_undo",
                 "toggle_killer_overlay_lock",
-                "toggle_killer_overlay_visible"
+                "toggle_killer_overlay_visible",
+                "duel_start",
+                "duel_stop",
+                "duel_save",
+                "duel_discard",
+                "duel_swap",
+                "duel_new_match",
+                "toggle_duel_overlay_lock",
+                "toggle_duel_overlay_visible"
             ]
         );
         let mut sorted = names.clone();
@@ -376,13 +448,26 @@ mod tests {
     }
 
     #[test]
-    fn groups_split_the_actions_in_two_blocks() {
-        let streak = Action::ALL.iter().filter(|a| a.group() == ActionGroup::Streak).count();
-        let killer = Action::ALL.iter().filter(|a| a.group() == ActionGroup::Killer).count();
-        assert_eq!((streak, killer), (8, 8));
-        // grouped in `ALL`: all streak actions first, then all killer actions
-        let first_killer = Action::ALL.iter().position(|a| a.group() == ActionGroup::Killer).unwrap();
-        assert!(Action::ALL[first_killer..].iter().all(|a| a.group() == ActionGroup::Killer));
+    fn groups_split_the_actions_in_three_blocks() {
+        let count = |g: ActionGroup| Action::ALL.iter().filter(|a| a.group() == g).count();
+        assert_eq!((count(ActionGroup::Streak), count(ActionGroup::Killer), count(ActionGroup::Duel)), (8, 8, 8));
+        // grouped in `ALL`: all streak actions first, then the killer actions, then the duel actions
+        let groups: Vec<_> = Action::ALL.iter().map(|a| a.group()).collect();
+        let mut sorted = groups.clone();
+        sorted.sort_by_key(|g| ActionGroup::ALL.iter().position(|x| x == g));
+        assert_eq!(groups, sorted);
+    }
+
+    #[test]
+    fn duel_actions_are_classified() {
+        assert_eq!(Action::DuelStart.class(), ActionClass::Duel(DuelAction::Start));
+        assert_eq!(Action::DuelSwap.class(), ActionClass::Duel(DuelAction::SwapSurvivor));
+        assert_eq!(
+            Action::ToggleDuelOverlayLock.class(),
+            ActionClass::Setting(SettingToggle::DuelOverlayLock)
+        );
+        assert_eq!("Duel-Save".parse::<Action>().unwrap(), Action::DuelSave);
+        assert_eq!(Action::DuelNewMatch.group(), ActionGroup::Duel);
     }
 
     #[test]

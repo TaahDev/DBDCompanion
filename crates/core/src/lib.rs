@@ -12,7 +12,8 @@
 //! | [`store`] | [`Store`]: shared, thread-safe state with version counter, dirty flags, `subscribe` |
 //! | [`settings`] | [`Settings`] (hotkeys as strings, server, overlay) with serde defaults |
 //! | [`killers`], [`killer`] | killer catalog, per-killer streak counters + their own undo history |
-//! | [`view`] | [`OverlayView`], [`KillerOverlayView`] and [`AppView`]: the JSON pushed to the OBS pages |
+//! | [`duel`] | 1v1 timer: [`DuelModel`] (timer, saved times, series score) |
+//! | [`view`] | [`OverlayView`], [`KillerOverlayView`], [`DuelOverlayView`] and [`AppView`]: the JSON pushed to the OBS pages |
 //! | [`persist`] | [`Storage`]: atomic, tolerant `config.toml` / `stats.json` |
 //! | `watch` (feature `tokio-watch`) | `overlay_watch(&Store)` -> `watch::Receiver<AppView>` |
 //!
@@ -25,11 +26,14 @@
 //! * Every stats action is undoable (including PB and session reset); lifetime and session
 //!   are tracked in parallel, `ResetSession` only clears the session.
 //! * `ToggleOverlayLock` / `ToggleOverlayVisible` change settings only (not undoable).
+//! * 1v1 timer: both players play once as survivor, the longer survivor time wins the match;
+//!   the timer is started, stopped and saved by hotkey (see [`duel`]).
 //! * Killer streak: every killer has its own counters. A 4K extends that killer's streak, any
 //!   other result (0K to 3K) ends it. The killer overlay has its own undo (`KillerUndo`).
 
 pub mod action;
 pub mod app_info;
+pub mod duel;
 pub mod killer;
 pub mod killers;
 pub mod model;
@@ -43,15 +47,17 @@ pub mod watch;
 
 pub use action::{Action, ActionClass, ActionGroup, ParseActionError, SettingToggle, StatsAction};
 pub use app_info::{APP_DIR_NAME, APP_NAME, BIN_NAME};
+pub use duel::{Clock, DuelAction, DuelModel, DuelSnapshot, MatchRecord, TimerPhase, format_margin, format_time};
 pub use killer::{KillerHistoryEntry, KillerModel, KillerSnapshot, KillerStats, MAX_KILLS};
 pub use killers::{DEFAULT_KILLER, KILLER_COUNT, KILLERS, Killer, killer_by_slug};
 pub use model::{HISTORY_LIMIT, HistoryEntry, Model};
-pub use persist::{KillerFile, LoadIssue, LoadIssueKind, Loaded, Storage, StorageError, StatsFile, data_dir};
+pub use persist::{DuelFile, KillerFile, LoadIssue, LoadIssueKind, Loaded, Storage, StorageError, StatsFile, data_dir};
 pub use settings::{
+    DUEL_OVERLAY_BASE_HEIGHT, DUEL_OVERLAY_BASE_WIDTH, DuelOverlaySettings, DuelTiles,
     KILLER_OVERLAY_BASE_HEIGHT, KILLER_OVERLAY_BASE_WIDTH, KillerOverlaySettings, KillerTiles, MonitorHint,
     OVERLAY_BASE_HEIGHT, OVERLAY_BASE_WIDTH, OverlayPosition, OverlaySettings, ServerSettings, Settings,
     VisibleTiles, default_hotkey,
 };
 pub use stats::{StatScope, Stats, StatsState, reduce};
 pub use store::{Change, Dirty, Snapshot, Store, Subscription};
-pub use view::{AppView, KillerOverlayView, OverlayView};
+pub use view::{AppView, DuelOverlayView, DuelPlayerView, DuelRole, KillerOverlayView, OverlayView};

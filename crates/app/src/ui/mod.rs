@@ -23,7 +23,7 @@ use gpui_kit::*;
 
 use crate::model::{AppModel, ServerState};
 use crate::theme::*;
-use overlays::{KillerControls, LookControls, NumberInputs, OverlayId, OverlaySection, icon_of_overlay};
+use overlays::{DuelControls, KillerControls, LookControls, NumberInputs, OverlayId, OverlaySection, icon_of_overlay};
 use widgets::*;
 
 /// Sidebar width (outer, incl. padding) expanded / collapsed, and the length of the transition.
@@ -70,7 +70,7 @@ impl Page {
     }
 
     /// Start page from `--tab` (see `main.rs`): 0 overlay, 1 obs, 2 hotkeys, 3 settings,
-    /// 4 info, 5 appearance, 6 killer overlay, 7 killer appearance.
+    /// 4 info, 5 appearance, 6 killer overlay, 7 killer appearance, 8 1v1 timer, 9 1v1 appearance.
     fn from_start_index(i: u8) -> (Page, OverlaySection) {
         let first = Page::Overlay(OverlayId::ALL[0]);
         match i {
@@ -81,6 +81,8 @@ impl Page {
             5 => (first, OverlaySection::Appearance),
             6 => (Page::Overlay(OverlayId::Killer), OverlaySection::Control),
             7 => (Page::Overlay(OverlayId::Killer), OverlaySection::Appearance),
+            8 => (Page::Overlay(OverlayId::Duel), OverlaySection::Control),
+            9 => (Page::Overlay(OverlayId::Duel), OverlaySection::Appearance),
             _ => (first, OverlaySection::Control),
         }
     }
@@ -107,9 +109,13 @@ pub struct MainView {
     logo: Arc<Image>,
     brand: Arc<Image>,
     /// Title, colour, scale and opacity inputs of each overlay, indexed by [`OverlayId::index`].
-    looks: [LookControls; 2],
+    looks: [LookControls; OverlayId::COUNT],
     /// The inputs only the killer overlay has (portrait colour, killer gallery).
     killer: KillerControls,
+    /// The inputs only the 1v1 timer has (player names).
+    duel: DuelControls,
+    /// A task redraws this window while the 1v1 timer runs and its page is open.
+    duel_ticking: bool,
     /// The counters of the "Numbers" cards, typed in by hand.
     numbers: NumberInputs,
     port_input: Entity<InputState>,
@@ -143,8 +149,10 @@ impl MainView {
         let looks = [
             LookControls::new(OverlayId::Streak, &settings, window, cx, &mut subs),
             LookControls::new(OverlayId::Killer, &settings, window, cx, &mut subs),
+            LookControls::new(OverlayId::Duel, &settings, window, cx, &mut subs),
         ];
         let killer = KillerControls::new(&settings, window, cx, &mut subs);
+        let duel = DuelControls::new(&settings, window, cx, &mut subs);
         let numbers = NumberInputs::new(&snapshot, window, cx, &mut subs);
 
         // every change of the store: redraw and show the new numbers in the fields
@@ -178,6 +186,8 @@ impl MainView {
             brand: Arc::new(Image::from_bytes(ImageFormat::Png, LOGO_PNG.to_vec())),
             looks,
             killer,
+            duel,
+            duel_ticking: false,
             numbers,
             port_input,
             token_input,

@@ -29,6 +29,14 @@ fn action_hint(a: Action) -> &'static str {
         Action::KillerUndo => "Undo last killer match",
         Action::ToggleKillerOverlayLock => "Click-through ⇄ movable",
         Action::ToggleKillerOverlayVisible => "Show/hide on-screen killer overlay",
+        Action::DuelStart => "Start the timer at 00:00.00",
+        Action::DuelStop => "Stop the timer, the time stays on the display",
+        Action::DuelSave => "Save the time for the survivor (stops a running timer)",
+        Action::DuelDiscard => "Throw the time away without saving it",
+        Action::DuelSwap => "The other player becomes the survivor",
+        Action::DuelNewMatch => "Clear both saved times, back to round 1",
+        Action::ToggleDuelOverlayLock => "Click-through ⇄ movable",
+        Action::ToggleDuelOverlayVisible => "Show/hide on-screen 1v1 timer overlay",
     }
 }
 

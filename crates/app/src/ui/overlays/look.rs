@@ -72,6 +72,17 @@ impl OverlayId {
                     visible: o.visible,
                 }
             }
+            OverlayId::Duel => {
+                let o = &s.duel_overlay;
+                Look {
+                    title: o.title.clone(),
+                    accent: o.accent_color.clone(),
+                    scale: o.scale,
+                    opacity: o.tile_opacity,
+                    locked: o.locked,
+                    visible: o.visible,
+                }
+            }
         }
     }
 
@@ -95,6 +106,15 @@ impl OverlayId {
                     opacity: &mut o.tile_opacity,
                 }
             }
+            OverlayId::Duel => {
+                let o = &mut s.duel_overlay;
+                LookMut {
+                    title: &mut o.title,
+                    accent: &mut o.accent_color,
+                    scale: &mut o.scale,
+                    opacity: &mut o.tile_opacity,
+                }
+            }
         }
     }
 
@@ -103,6 +123,7 @@ impl OverlayId {
         match self {
             OverlayId::Streak => dbd_core::settings::DEFAULT_TITLE,
             OverlayId::Killer => dbd_core::settings::DEFAULT_KILLER_TITLE,
+            OverlayId::Duel => dbd_core::settings::DEFAULT_DUEL_TITLE,
         }
     }
 

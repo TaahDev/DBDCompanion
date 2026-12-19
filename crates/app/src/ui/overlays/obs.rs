@@ -52,6 +52,7 @@ impl MainView {
         let group = match id {
             OverlayId::Streak => ActionGroup::Streak,
             OverlayId::Killer => ActionGroup::Killer,
+            OverlayId::Duel => ActionGroup::Duel,
         };
         let action_names = Action::ALL
             .into_iter()
@@ -62,6 +63,7 @@ impl MainView {
         let example_action = match id {
             OverlayId::Streak => "escape",
             OverlayId::Killer => "killer_4k",
+            OverlayId::Duel => "duel_start",
         };
         let w = (f64::from(bw) * scale).round() as u32;
         let h = (f64::from(bh) * scale).round() as u32;

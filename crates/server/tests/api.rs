@@ -234,6 +234,15 @@ async fn serves_embedded_pages_and_state() {
     assert!(r.headers.contains("content-type: text/javascript"));
     let r = http(port, "GET", "/assets/overlay-killer-streak/killer-streak.css", &[]).await;
     assert_eq!(r.status, 200);
+    let r = http(port, "GET", "/overlay/duel", &[]).await;
+    assert_eq!(r.status, 200);
+    assert!(r.headers.contains("content-type: text/html"));
+    assert!(r.body.contains("duel.js"));
+    let r = http(port, "GET", "/assets/overlay-duel/duel.js", &[]).await;
+    assert_eq!(r.status, 200);
+    assert!(r.headers.contains("content-type: text/javascript"));
+    let r = http(port, "GET", "/assets/overlay-duel/duel.css", &[]).await;
+    assert_eq!(r.status, 200);
     let r = http(port, "GET", "/assets/killers/the-nurse.webp", &[]).await;
     assert_eq!(r.status, 200);
     assert!(r.headers.contains("content-type: image/webp"));

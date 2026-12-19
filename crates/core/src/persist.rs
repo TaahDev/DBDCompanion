@@ -25,6 +25,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::app_info::{APP_DIR_NAME, APP_NAME, DATA_DIR_ENV};
+use crate::duel::{DuelModel, MatchRecord, PLAYERS};
 use crate::killer::{KillerHistoryEntry, KillerModel, KillerStats};
 use crate::killers::DEFAULT_KILLER;
 use crate::model::{HistoryEntry, Model};
@@ -62,6 +63,8 @@ pub struct StatsFile {
     pub history: Vec<HistoryEntry>,
     /// Killer streak overlay. Missing in files of older versions (then everything starts at 0).
     pub killers: KillerFile,
+    /// 1v1 timer: saved times and series score. Missing in files of older versions.
+    pub duel: DuelFile,
 }
 
 impl Default for StatsFile {
@@ -71,6 +74,7 @@ impl Default for StatsFile {
             stats: StatsState::default(),
             history: Vec::new(),
             killers: KillerFile::default(),
+            duel: DuelFile::default(),
         }
     }
 }
@@ -82,13 +86,53 @@ impl StatsFile {
             stats: *m.stats(),
             history: m.history_vec(),
             killers: KillerFile::from_model(m.killer()),
+            duel: DuelFile::from_model(m.duel()),
         }
     }
 
     /// Restores the model (repairs counters, trims history).
     pub fn into_model(self) -> Model {
-        Model::from_parts(self.stats, self.history).with_killer(self.killers.into_model())
+        Model::from_parts(self.stats, self.history)
+            .with_killer(self.killers.into_model())
+            .with_duel(self.duel.into_model())
     }
+}
+
+/// The 1v1 timer part of `stats.json`: who is the survivor, the saved times of the current match,
+/// the wins of finished matches and those matches. A running timer is never saved.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct DuelFile {
+    /// Index (0 or 1) of the player who is the survivor.
+    pub survivor: usize,
+    /// Saved time (milliseconds) of each player in the current match.
+    pub times: [Option<u64>; PLAYERS],
+    /// Wins of the finished matches.
+    pub wins: [u32; PLAYERS],
+    #[serde(deserialize_with = "lenient_matches")]
+    pub history: Vec<MatchRecord>,
+}
+
+impl DuelFile {
+    pub fn from_model(m: &DuelModel) -> Self {
+        Self {
+            survivor: m.survivor(),
+            times: m.times(),
+            wins: m.archived_wins(),
+            history: m.history().copied().collect(),
+        }
+    }
+
+    /// Restores the model (repairs impossible values; the timer starts idle).
+    pub fn into_model(self) -> DuelModel {
+        DuelModel::from_parts(self.survivor, self.times, self.wins, self.history)
+    }
+}
+
+/// Skips finished matches that do not parse.
+fn lenient_matches<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<MatchRecord>, D::Error> {
+    let raw = Vec::<serde_json::Value>::deserialize(d)?;
+    Ok(raw.into_iter().filter_map(|v| serde_json::from_value(v).ok()).collect())
 }
 
 /// The killer part of `stats.json`: selected killer (slug), counters per killer (slug) and the
@@ -266,6 +310,7 @@ impl Storage {
                 f.schema_version = STATS_SCHEMA_VERSION;
                 f.stats.sanitize();
                 f.killers = KillerFile::from_model(&f.killers.into_model());
+                f.duel = DuelFile::from_model(&f.duel.into_model());
                 f
             }
             Err(e) => {
@@ -513,6 +558,52 @@ mod tests {
     }
 
     #[test]
+    fn duel_state_survives_a_restart_but_a_running_timer_does_not() {
+        let (_t, st) = storage();
+        let store = Store::default();
+        store.apply(Action::DuelStart);
+        store.apply(Action::DuelSave);
+        store.apply(Action::DuelStart);
+        store.apply(Action::DuelSave);
+        store.apply(Action::DuelNewMatch);
+        store.apply(Action::DuelStart); // left running
+        store.update_settings(|s| {
+            s.duel_overlay.player_one = "Taah".into();
+            s.duel_overlay.player_two = "Friend".into();
+            s.duel_overlay.visible = true;
+            s.set_hotkey(Action::DuelSave, Some("Ctrl+Alt+S".into()));
+        });
+        st.save(&store).unwrap();
+        let (loaded, issues) = st.load_store();
+        assert!(issues.is_empty(), "{issues:?}");
+        let (a, b) = (store.snapshot().duel, loaded.snapshot().duel);
+        assert!(a.is_running() && !b.is_running(), "the timer starts idle");
+        assert_eq!((a.times, a.wins, a.history.clone()), (b.times, b.wins, b.history.clone()));
+        assert_eq!(b.history.len(), 1);
+        assert_eq!(*loaded.settings(), *store.settings());
+        assert_eq!(loaded.settings().duel_overlay.player_two, "Friend");
+    }
+
+    #[test]
+    fn broken_duel_data_is_repaired_not_fatal() {
+        let (_t, st) = storage();
+        fs::create_dir_all(st.dir()).unwrap();
+        fs::write(
+            st.stats_path(),
+            r#"{"schema_version":1,"duel":{"survivor":5,"times":[18446744073709551615,null],"wins":[2,1],
+               "history":[{"times":[10,20]},{"nonsense":true},{"times":[30]}]}}"#,
+        )
+        .unwrap();
+        let (store, issues) = st.load_store();
+        assert!(issues.is_empty(), "{issues:?}");
+        let d = store.snapshot().duel;
+        assert_eq!(d.survivor, 1);
+        assert_eq!(d.times, [Some(crate::duel::MAX_TIME_MS), None]);
+        assert_eq!(d.history.len(), 1, "only the valid match is kept");
+        assert_eq!(d.wins, [2, 1]);
+    }
+
+    #[test]
     fn stats_file_of_an_older_version_loads_without_killers() {
         let (_t, st) = storage();
         fs::create_dir_all(st.dir()).unwrap();
@@ -525,6 +616,7 @@ mod tests {
         assert!(l.issues.is_empty(), "{:?}", l.issues);
         assert_eq!(l.stats.stats.lifetime.total, 3);
         assert_eq!(l.stats.killers, KillerFile::default());
+        assert_eq!(l.stats.duel, DuelFile::default());
     }
 
     #[test]

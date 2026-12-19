@@ -35,12 +35,13 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 
 use crate::action::{Action, ActionClass, SettingToggle, StatsAction};
+use crate::duel::{Clock, DuelModel, DuelSnapshot};
 use crate::killer::{KillerSnapshot, KillerStats};
 use crate::model::Model;
 use crate::persist::StatsFile;
 use crate::settings::Settings;
 use crate::stats::StatsState;
-use crate::view::{AppView, KillerOverlayView, OverlayView};
+use crate::view::{AppView, DuelOverlayView, KillerOverlayView, OverlayView};
 
 /// What a call changed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -86,6 +87,8 @@ pub struct Snapshot {
     pub last_action: Option<StatsAction>,
     /// Killer streak overlay: selected killer, counters per killer, killer undo.
     pub killer: KillerSnapshot,
+    /// 1v1 timer: the timer, the saved times and the series score.
+    pub duel: DuelSnapshot,
 }
 
 impl Snapshot {
@@ -99,9 +102,14 @@ impl Snapshot {
         KillerOverlayView::new(&self.killer, &self.settings.killer_overlay)
     }
 
-    /// What the OBS server pushes: both views in one message.
+    /// The data of the 1v1 timer overlay (player names, timer, saved times + its look).
+    pub fn duel_view(&self) -> DuelOverlayView {
+        DuelOverlayView::new(&self.duel, &self.settings.duel_overlay)
+    }
+
+    /// What the OBS server pushes: all views in one message.
     pub fn app_view(&self) -> AppView {
-        AppView { streak: self.overlay_view(), killer: self.killer_view() }
+        AppView { streak: self.overlay_view(), killer: self.killer_view(), duel: self.duel_view() }
     }
 }
 
@@ -123,6 +131,7 @@ impl State {
             can_undo: self.model.can_undo(),
             last_action: self.model.last_action(),
             killer: self.model.killer().snapshot(),
+            duel: self.model.duel().snapshot(),
         }
     }
 
@@ -207,6 +216,9 @@ impl Store {
                 ActionClass::KillerUndo => {
                     Change { stats: st.model.killer_mut().undo().is_some(), settings: false }
                 }
+                ActionClass::Duel(a) => {
+                    Change { stats: st.model.duel_mut().apply(a, Clock::now()), settings: false }
+                }
                 ActionClass::Setting(t) => {
                     let mut s = (*st.settings).clone();
                     match t {
@@ -218,6 +230,8 @@ impl Store {
                         SettingToggle::KillerOverlayVisible => {
                             s.killer_overlay.visible = !s.killer_overlay.visible;
                         }
+                        SettingToggle::DuelOverlayLock => s.duel_overlay.locked = !s.duel_overlay.locked,
+                        SettingToggle::DuelOverlayVisible => s.duel_overlay.visible = !s.duel_overlay.visible,
                     }
                     st.settings = Arc::new(s);
                     Change { stats: false, settings: true }
@@ -241,6 +255,40 @@ impl Store {
         let committed = {
             let mut st = lock(&self.inner.state);
             if st.model.killer_mut().select(slug) {
+                let change = Change { stats: true, settings: false };
+                Some((st.committed(change), change))
+            } else {
+                None
+            }
+        };
+        match committed {
+            Some((snap, change)) => {
+                self.notify(&snap, change);
+                change
+            }
+            None => Change::NONE,
+        }
+    }
+
+    /// Takes back the saved 1v1 time of `player` (0 or 1); that player is the survivor again.
+    pub fn duel_clear_time(&self, player: usize) -> Change {
+        self.edit_duel(|d| d.clear_time(player))
+    }
+
+    /// Makes `player` (0 or 1) the survivor of the 1v1 timer.
+    pub fn duel_set_survivor(&self, player: usize) -> Change {
+        self.edit_duel(|d| d.set_survivor(player))
+    }
+
+    /// 1v1 series score and match history back to 0 (the current match stays).
+    pub fn duel_reset_scores(&self) -> Change {
+        self.edit_duel(DuelModel::reset_scores)
+    }
+
+    fn edit_duel(&self, f: impl FnOnce(&mut DuelModel) -> bool) -> Change {
+        let committed = {
+            let mut st = lock(&self.inner.state);
+            if f(st.model.duel_mut()) {
                 let change = Change { stats: true, settings: false };
                 Some((st.committed(change), change))
             } else {
@@ -632,6 +680,48 @@ mod tests {
         let st = s.settings();
         assert!(!st.killer_overlay.locked && st.killer_overlay.visible);
         assert!(st.overlay.locked && st.overlay.visible, "the streak overlay is untouched");
+    }
+
+    #[test]
+    fn duel_actions_run_the_timer_and_keep_the_other_overlays_alone() {
+        let s = Store::default();
+        s.apply(Action::Escape);
+        assert!(s.apply(Action::DuelStop).is_none(), "nothing runs");
+        assert!(s.apply(Action::DuelSave).is_none(), "nothing to save");
+        assert_eq!(s.apply(Action::DuelStart), Change { stats: true, settings: false });
+        assert!(s.snapshot().duel.is_running());
+        assert!(s.apply(Action::DuelStart).is_none(), "already running");
+        assert!(s.apply(Action::DuelSave).stats);
+        let d = s.snapshot().duel;
+        assert!(d.times[0].is_some() && d.times[1].is_none());
+        assert_eq!(d.survivor, 1);
+        assert_eq!(s.stats().lifetime.total, 1, "the streak overlay is untouched");
+        assert!(s.snapshot().can_undo, "the streak undo history is still the streak's own");
+    }
+
+    #[test]
+    fn duel_edits_through_the_store() {
+        let s = Store::default();
+        s.apply(Action::DuelStart);
+        s.apply(Action::DuelSave);
+        assert!(s.duel_set_survivor(0).stats);
+        assert!(s.duel_set_survivor(0).is_none());
+        assert!(s.duel_clear_time(0).stats);
+        assert_eq!(s.snapshot().duel.times, [None, None]);
+        assert!(s.duel_clear_time(0).is_none());
+        assert!(s.duel_reset_scores().is_none());
+        assert!(s.is_dirty());
+    }
+
+    #[test]
+    fn duel_toggles_flip_only_their_own_overlay() {
+        let s = Store::default();
+        assert!(s.settings().duel_overlay.locked && !s.settings().duel_overlay.visible);
+        assert_eq!(s.apply(Action::ToggleDuelOverlayLock), Change { stats: false, settings: true });
+        s.apply(Action::ToggleDuelOverlayVisible);
+        let st = s.settings();
+        assert!(!st.duel_overlay.locked && st.duel_overlay.visible);
+        assert!(st.overlay.locked && st.killer_overlay.locked, "the other overlays are untouched");
     }
 
     #[test]

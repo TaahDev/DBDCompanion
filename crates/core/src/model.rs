@@ -6,6 +6,7 @@ use std::collections::VecDeque;
 use serde::{Deserialize, Serialize};
 
 use crate::action::StatsAction;
+use crate::duel::DuelModel;
 use crate::killer::KillerModel;
 use crate::stats::{StatsState, reduce};
 
@@ -29,6 +30,8 @@ pub struct Model {
     limit: usize,
     /// Killer streak overlay: per-killer counters, selection and its own undo history.
     killer: KillerModel,
+    /// 1v1 timer: saved times, series score and the timer itself.
+    duel: DuelModel,
 }
 
 impl Default for Model {
@@ -49,6 +52,7 @@ impl Model {
             history: VecDeque::new(),
             limit: limit.max(1),
             killer: KillerModel::new(),
+            duel: DuelModel::new(),
         }
     }
 
@@ -56,7 +60,13 @@ impl Model {
     /// to the limit (oldest entries are dropped).
     pub fn from_parts(mut stats: StatsState, history: Vec<HistoryEntry>) -> Self {
         stats.sanitize();
-        let mut m = Self { stats, history: history.into(), limit: HISTORY_LIMIT, killer: KillerModel::new() };
+        let mut m = Self {
+            stats,
+            history: history.into(),
+            limit: HISTORY_LIMIT,
+            killer: KillerModel::new(),
+            duel: DuelModel::new(),
+        };
         m.trim();
         m
     }
@@ -64,6 +74,12 @@ impl Model {
     /// Same model with the given killer state (used when loading `stats.json`).
     pub fn with_killer(mut self, killer: KillerModel) -> Self {
         self.killer = killer;
+        self
+    }
+
+    /// Same model with the given 1v1 timer state (used when loading `stats.json`).
+    pub fn with_duel(mut self, duel: DuelModel) -> Self {
+        self.duel = duel;
         self
     }
 
@@ -77,6 +93,14 @@ impl Model {
 
     pub(crate) fn killer_mut(&mut self) -> &mut KillerModel {
         &mut self.killer
+    }
+
+    pub fn duel(&self) -> &DuelModel {
+        &self.duel
+    }
+
+    pub(crate) fn duel_mut(&mut self) -> &mut DuelModel {
+        &mut self.duel
     }
 
     /// Replaces the counters by hand-edited ones (sanitized). The edit is one undo step; the

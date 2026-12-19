@@ -52,6 +52,7 @@ fn lock_target(action: Action) -> Option<OverlayId> {
     match action {
         Action::ToggleOverlayLock => Some(OverlayId::Streak),
         Action::ToggleKillerOverlayLock => Some(OverlayId::Killer),
+        Action::ToggleDuelOverlayLock => Some(OverlayId::Duel),
         _ => None,
     }
 }
@@ -116,7 +117,7 @@ pub struct AppModel {
     pub save_error: Option<String>,
     /// Win32 handles of the on-screen overlays, indexed by [`OverlayId::index`] (set once the
     /// window exists).
-    pub overlays: [Option<OverlayWindow>; 2],
+    pub overlays: [Option<OverlayWindow>; OverlayId::COUNT],
     /// Win32 handle of the main window.
     pub main_hwnd: Option<isize>,
     pub prefs: Prefs,
@@ -136,8 +137,8 @@ pub struct AppModel {
     last_version: u64,
     flush_gen: u64,
     /// Per overlay: generation counter of the debounced position save, and "dragged, not saved yet".
-    pos_gen: [u64; 2],
-    pos_pending: [bool; 2],
+    pos_gen: [u64; OverlayId::COUNT],
+    pos_pending: [bool; OverlayId::COUNT],
     /// The overlay whose page is open in the app: the only one shown on screen.
     active_overlay: OverlayId,
     /// The same as `active_overlay`, readable from the hotkey and HTTP threads.
@@ -179,7 +180,7 @@ impl AppModel {
             hotkey_service_error: None,
             recording: None,
             save_error: None,
-            overlays: [None; 2],
+            overlays: [None; OverlayId::COUNT],
             main_hwnd: None,
             prefs: Prefs::load(&data_dir),
             autostart: winutil::autostart_enabled(),
@@ -193,8 +194,8 @@ impl AppModel {
             applied_hotkeys: None,
             applied_server: None,
             flush_gen: 0,
-            pos_gen: [0; 2],
-            pos_pending: [false; 2],
+            pos_gen: [0; OverlayId::COUNT],
+            pos_pending: [false; OverlayId::COUNT],
             active_overlay: initial_overlay,
             active_shared: Arc::new(AtomicUsize::new(initial_overlay.index())),
         };
@@ -228,6 +229,7 @@ impl AppModel {
             if let Some(t) = &self.tray {
                 t.set_locked(self.snapshot.settings.overlay.locked);
                 t.set_killer_locked(self.snapshot.settings.killer_overlay.locked);
+                t.set_duel_locked(self.snapshot.settings.duel_overlay.locked);
             }
             self.apply_settings(cx);
         }
@@ -319,6 +321,7 @@ impl AppModel {
         self.store.update_settings(|s| match id {
             OverlayId::Streak => s.overlay.position = Some(pos),
             OverlayId::Killer => s.killer_overlay.position = Some(pos),
+            OverlayId::Duel => s.duel_overlay.position = Some(pos),
         });
     }
 
@@ -326,6 +329,24 @@ impl AppModel {
     pub fn select_killer(&self, slug: &str) {
         log::debug!("killer {slug} selected");
         self.store.select_killer(slug);
+    }
+
+    /// Takes back the saved 1v1 time of a player (0 or 1); that player is the survivor again.
+    pub fn duel_clear_time(&self, player: usize) {
+        log::debug!("1v1 time of player {player} cleared (button)");
+        self.store.duel_clear_time(player);
+    }
+
+    /// Makes a player (0 or 1) the survivor of the 1v1 timer.
+    pub fn duel_set_survivor(&self, player: usize) {
+        log::debug!("1v1 survivor {player} (button)");
+        self.store.duel_set_survivor(player);
+    }
+
+    /// 1v1 series score and match history back to 0.
+    pub fn duel_reset_scores(&self) {
+        log::debug!("1v1 scores reset (button)");
+        self.store.duel_reset_scores();
     }
 
     // ---- persistence -------------------------------------------------------------------------
@@ -584,7 +605,8 @@ impl AppModel {
 impl AppModel {
     fn start_tray(&mut self, cx: &mut Context<Self>) {
         let (tx, rx) = async_channel::unbounded::<TrayCommand>();
-        match Tray::new(tx, self.snapshot.settings.overlay.locked, self.snapshot.settings.killer_overlay.locked) {
+        let s = &self.snapshot.settings;
+        match Tray::new(tx, s.overlay.locked, s.killer_overlay.locked, s.duel_overlay.locked) {
             Ok(t) => {
                 log::info!("tray icon created");
                 self.tray = Some(t);
@@ -612,6 +634,9 @@ impl AppModel {
             TrayCommand::ToggleLock => apply_external(&self.store, &self.active_shared, Action::ToggleOverlayLock),
             TrayCommand::ToggleKillerLock => {
                 apply_external(&self.store, &self.active_shared, Action::ToggleKillerOverlayLock)
+            }
+            TrayCommand::ToggleDuelLock => {
+                apply_external(&self.store, &self.active_shared, Action::ToggleDuelOverlayLock)
             }
             TrayCommand::Quit => self.quit(cx),
         }

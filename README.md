@@ -2,7 +2,7 @@
 
 **DBDCompanion** is a companion app for Dead by Daylight: log an escape or a death with a click or hotkey, and the overlay updates immediately. For OBS and directly on screen.
 
-![Streak and Killer Streak overlay](docs/screenshots/overlays.png)
+![Streak, Killer Streak and 1v1 Timer overlays](docs/screenshots/overlays.png)
 
 > We are not affiliated with Behaviour Interactive. Dead by Daylight is a trademark of Behaviour Interactive Inc.
 
@@ -10,6 +10,7 @@
 
 - **Streak overlay**: current streak, best value, total count and escape rate
 - **Killer Streak overlay**: 4K series per killer with portrait
+- **1v1 Timer overlay**: duel against a friend, both play survivor once, the longer time wins
 - **Two display modes**: as an OBS browser source or as an overlay directly on the screen (transparent, click-through, freely movable)
 - **Global hotkeys**: freely assignable, and they also work while Dead by Daylight is in the foreground
 - **Undo** for every input, plus manual streak ±1 and session reset
@@ -35,11 +36,29 @@ To see the overlay on top of the game, set Dead by Daylight to **Windowed Fullsc
 
 <p><img src="docs/screenshots/killer-streak.png" alt="Killer Streak" width="480"></p>
 
+## 1v1 Timer
+
+A duel overlay for two players. Both play once as survivor (the other one is the killer) and the **longer survivor time wins**. Enter your name and your opponent's name on the *1v1 Timer* page, then run the timer with hotkeys:
+
+| Hotkey | Action |
+|---|---|
+| `F5` | Start the timer |
+| `F6` | Stop the timer |
+| `Alt+Shift+F7` | Save the time for the current survivor (the roles switch for the next round) |
+| `Alt+Shift+F8` | Discard the time without saving |
+| `Alt+Shift+F9` | Switch who plays survivor |
+| `Alt+Shift+F10` | New match |
+
+A time that is not saved is discarded by the next start. Once both times are saved, the winner is shown; the next start files the match in the history and the series score (wins) keeps counting. All hotkeys can be changed on the *Hotkeys* page.
+
+<p><img src="docs/screenshots/duel-timer.png" alt="1v1 Timer, stopped and waiting to be saved" width="640"></p>
+<p><img src="docs/screenshots/duel-timer-result.png" alt="1v1 Timer, match result" width="640"></p>
+
 ## Overlay in OBS
 
 1. Add a source: **Browser**.
-2. Paste the URL: `http://127.0.0.1:47823/overlay/streak` (Killer Streak: `/overlay/killer-streak`). The app shows the URL under *Overlay → OBS* so you can copy it.
-3. Width × height: **640 × 110** (times the scale you set).
+2. Paste the URL: `http://127.0.0.1:47823/overlay/streak` (Killer Streak: `/overlay/killer-streak`, 1v1 Timer: `/overlay/duel`). The app shows the URL under *Overlay → OBS* so you can copy it.
+3. Width × height: **640 × 110** (Killer Streak 740 × 110, 1v1 Timer 860 × 124), times the scale you set. The app shows the exact size.
 4. **Turn off** "Shutdown source when not visible".
 
 The server only runs on your own PC (`127.0.0.1`). Optionally, you can set an access token in the settings.
