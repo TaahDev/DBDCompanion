@@ -18,6 +18,7 @@
 use std::collections::BTreeMap;
 use std::str::FromStr;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use dbd_core::watch::overlay_watch;
@@ -40,6 +41,32 @@ use crate::texts::{combo_error_message, hotkey_error_message, server_error_messa
 /// app: the streak overlay shows a single set of numbers, so there is no session to reset.
 pub fn is_hidden_action(action: Action) -> bool {
     action == Action::ResetSession
+}
+
+/// Index (see [`OverlayId::index`]) of the overlay whose page is open in the app. Shared with the
+/// hotkey and HTTP threads, which must not touch the lock of an overlay that is not on screen.
+type ActiveOverlay = Arc<AtomicUsize>;
+
+/// The overlay whose lock this action toggles, if it is a lock toggle.
+fn lock_target(action: Action) -> Option<OverlayId> {
+    match action {
+        Action::ToggleOverlayLock => Some(OverlayId::Streak),
+        Action::ToggleKillerOverlayLock => Some(OverlayId::Killer),
+        _ => None,
+    }
+}
+
+/// Applies an action that came from outside the window (hotkey, tray, HTTP API). Unlocking
+/// only makes sense for the overlay that is on screen, so the lock toggle of any other overlay is
+/// ignored: otherwise it would be found unlocked later, when its page is opened.
+fn apply_external(store: &Store, active: &ActiveOverlay, action: Action) {
+    if let Some(target) = lock_target(action)
+        && target.index() != active.load(Ordering::Relaxed)
+    {
+        log::debug!("action {action} ignored: {target:?} overlay is not the one on screen");
+        return;
+    }
+    store.apply(action);
 }
 
 /// Debounce between the last change and writing the files.
@@ -113,6 +140,8 @@ pub struct AppModel {
     pos_pending: [bool; 2],
     /// The overlay whose page is open in the app: the only one shown on screen.
     active_overlay: OverlayId,
+    /// The same as `active_overlay`, readable from the hotkey and HTTP threads.
+    active_shared: ActiveOverlay,
 }
 
 impl AppModel {
@@ -138,6 +167,7 @@ impl AppModel {
         .detach();
 
         let data_dir = storage.dir().to_path_buf();
+        let initial_overlay = crate::ui::initial_overlay();
         let mut model = Self {
             last_version: snapshot.version,
             store,
@@ -165,7 +195,8 @@ impl AppModel {
             flush_gen: 0,
             pos_gen: [0; 2],
             pos_pending: [false; 2],
-            active_overlay: crate::ui::initial_overlay(),
+            active_overlay: initial_overlay,
+            active_shared: Arc::new(AtomicUsize::new(initial_overlay.index())),
         };
         model.start_server();
         model.start_hotkeys(cx);
@@ -237,6 +268,7 @@ impl AppModel {
     pub fn set_active_overlay(&mut self, id: OverlayId, cx: &mut Context<Self>) {
         if self.active_overlay != id {
             self.active_overlay = id;
+            self.active_shared.store(id.index(), Ordering::Relaxed);
             self.apply_overlay_windows(cx);
         }
     }
@@ -342,10 +374,11 @@ impl AppModel {
         let settings = self.snapshot.settings.server.clone();
         let (rx, sub) = overlay_watch(&self.store);
         let store = self.store.clone();
+        let active = self.active_shared.clone();
         let handler: server::ActionHandler = Arc::new(move |name: &str| match Action::from_str(name) {
             Ok(action) => {
                 log::debug!("action {action} (HTTP API)");
-                store.apply(action);
+                apply_external(&store, &active, action);
                 ActionResult::Accepted
             }
             Err(_) => ActionResult::Unknown,
@@ -373,11 +406,12 @@ impl AppModel {
             Ok(mgr) => {
                 let events = mgr.events();
                 let store = self.store.clone();
+                let active = self.active_shared.clone();
                 cx.spawn(async move |_, _| {
                     // sleeps until a hotkey arrives; ends when the manager is dropped
                     while let Ok(ev) = events.recv().await {
                         log::debug!("action {} (hotkey {})", ev.action, ev.combo);
-                        store.apply(ev.action);
+                        apply_external(&store, &active, ev.action);
                     }
                 })
                 .detach();
@@ -575,11 +609,9 @@ impl AppModel {
         log::debug!("tray command {cmd:?}");
         match cmd {
             TrayCommand::ShowWindow => self.show_main_window(),
-            TrayCommand::ToggleLock => {
-                self.store.apply(Action::ToggleOverlayLock);
-            }
+            TrayCommand::ToggleLock => apply_external(&self.store, &self.active_shared, Action::ToggleOverlayLock),
             TrayCommand::ToggleKillerLock => {
-                self.store.apply(Action::ToggleKillerOverlayLock);
+                apply_external(&self.store, &self.active_shared, Action::ToggleKillerOverlayLock)
             }
             TrayCommand::Quit => self.quit(cx),
         }
