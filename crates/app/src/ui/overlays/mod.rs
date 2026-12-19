@@ -11,6 +11,7 @@
 
 mod killer;
 mod look;
+mod numbers;
 mod obs;
 mod streak;
 
@@ -29,6 +30,7 @@ use crate::theme::*;
 pub use crate::overlay::OverlayId;
 pub(super) use killer::KillerControls;
 pub(super) use look::LookControls;
+pub(super) use numbers::NumberInputs;
 
 impl OverlayId {
     pub fn name(self) -> &'static str {

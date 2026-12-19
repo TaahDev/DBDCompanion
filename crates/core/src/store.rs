@@ -35,7 +35,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 
 use crate::action::{Action, ActionClass, SettingToggle, StatsAction};
-use crate::killer::KillerSnapshot;
+use crate::killer::{KillerSnapshot, KillerStats};
 use crate::model::Model;
 use crate::persist::StatsFile;
 use crate::settings::Settings;
@@ -281,9 +281,9 @@ impl Store {
         }
     }
 
-    /// Manual edit of the counters (import / "start at 12 matches"). The values are
-    /// sanitized (`pb >= current`, `escapes <= total`). **Clears the undo history**, since
-    /// old snapshots no longer fit the edited numbers.
+    /// Manual edit of the counters (typed into the app). The values are sanitized
+    /// (`pb >= current`, `escapes <= total`). The edit is one step of the undo history
+    /// ([`StatsAction::Edit`]); the same numbers again change nothing.
     pub fn edit_stats(&self, f: impl FnOnce(&mut StatsState)) -> Change {
         let committed = {
             let mut st = lock(&self.inner.state);
@@ -293,9 +293,32 @@ impl Store {
             if next == *st.model.stats() {
                 None
             } else {
-                st.model.replace_stats(next);
+                st.model.edit_stats(next);
                 let change = Change { stats: true, settings: false };
                 Some((st.committed(change), change))
+            }
+        };
+        match committed {
+            Some((snap, change)) => {
+                self.notify(&snap, change);
+                change
+            }
+            None => Change::NONE,
+        }
+    }
+
+    /// Manual edit of the counters of the **selected killer**. Sanitized like
+    /// `KillerStats::sanitize`, one step of the killer undo history.
+    pub fn edit_killer_stats(&self, f: impl FnOnce(&mut KillerStats)) -> Change {
+        let committed = {
+            let mut st = lock(&self.inner.state);
+            let mut next = st.model.killer().selected_stats();
+            f(&mut next);
+            if st.model.killer_mut().edit_selected(next) {
+                let change = Change { stats: true, settings: false };
+                Some((st.committed(change), change))
+            } else {
+                None
             }
         };
         match committed {
@@ -516,12 +539,30 @@ mod tests {
     }
 
     #[test]
-    fn edit_stats_sanitizes_and_clears_history() {
+    fn edit_stats_sanitizes_and_is_undoable() {
         let s = Store::default();
         s.apply(Action::Escape);
-        s.edit_stats(|st| st.lifetime = Stats { current: 5, pb: 1, total: 12, escapes: 11 });
+        assert!(s.edit_stats(|st| st.lifetime = Stats { current: 5, pb: 1, total: 12, escapes: 11 }).stats);
         assert_eq!(s.stats().lifetime, Stats { current: 5, pb: 5, total: 12, escapes: 11 });
-        assert!(!s.snapshot().can_undo);
+        assert_eq!(s.snapshot().last_action, Some(StatsAction::Edit));
+        assert!(s.edit_stats(|st| st.lifetime.total = 12).is_none(), "same numbers: nothing happens");
+        assert!(s.apply(Action::Undo).stats);
+        assert_eq!(s.stats().lifetime, Stats { current: 1, pb: 1, total: 1, escapes: 1 });
+    }
+
+    #[test]
+    fn edit_killer_stats_edits_the_selected_killer_and_is_undoable() {
+        let s = Store::default();
+        s.apply(Action::Killer4K);
+        s.select_killer("the-nurse");
+        assert!(s.edit_killer_stats(|k| k.total = 3).stats);
+        assert_eq!(s.snapshot().killer.stats_of("the-nurse").total, 3);
+        assert_eq!(s.snapshot().killer.stats_of("the-trapper").total, 1, "the other killer is untouched");
+        assert!(s.snapshot().killer.last_manual);
+        assert!(s.edit_killer_stats(|k| k.total = 3).is_none());
+        assert!(s.apply(Action::KillerUndo).stats);
+        assert_eq!(s.snapshot().killer.stats_of("the-nurse").total, 0);
+        assert_eq!(s.snapshot().killer.stats_of("the-trapper").total, 1);
     }
 
     #[test]

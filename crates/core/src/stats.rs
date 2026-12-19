@@ -108,6 +108,7 @@ impl StatScope {
 /// * StreakPlus: `current+1`, `pb=max(pb,current)`; total/escapes unchanged
 /// * StreakMinus: `current-1`, not below 0; pb/total/escapes unchanged
 /// * ResetSession: `session = default`, lifetime untouched
+/// * Edit: no change (manual edits go through `Model::edit_stats`, only the history knows them)
 ///
 /// Both scopes are updated independently with the same rule (so `StreakMinus` at
 /// session `current == 0` leaves the session at 0 while lifetime may still decrease).
@@ -131,6 +132,7 @@ pub fn reduce(state: &StatsState, action: StatsAction) -> StatsState {
             next.session.streak_minus();
         }
         StatsAction::ResetSession => next.session = Stats::default(),
+        StatsAction::Edit => {}
     }
     next
 }

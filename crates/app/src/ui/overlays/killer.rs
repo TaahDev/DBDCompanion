@@ -15,6 +15,7 @@ use gpui_kit::*;
 use super::super::MainView;
 use super::super::widgets::*;
 use super::OverlayId;
+use super::numbers::Field;
 use super::look::{hsla_to_hex, swatches};
 use crate::convert::parse_hex_color;
 use crate::killer_images;
@@ -86,7 +87,11 @@ fn last_action_text(snap: &Snapshot) -> String {
     match &snap.killer.last {
         Some((slug, kills)) => {
             let name = killer_by_slug(slug).map_or("a killer", |k| k.name);
-            format!("Undoes: {kills}K on {name}")
+            if snap.killer.last_manual {
+                format!("Undoes: manual edit on {name}")
+            } else {
+                format!("Undoes: {kills}K on {name}")
+            }
         }
         None => "Nothing to undo".to_string(),
     }
@@ -96,17 +101,6 @@ fn last_action_text(snap: &Snapshot) -> String {
 fn summary_text(s: &KillerStats) -> String {
     let matches = if s.total == 1 { "1 match".to_string() } else { format!("{} matches", s.total) };
     format!("Streak {} · Best {} · {matches}", s.current, s.pb)
-}
-
-fn stats_row(s: &KillerStats) -> Div {
-    div()
-        .flex()
-        .gap_3()
-        .child(stat_card("CURRENT", s.current.to_string(), true))
-        .child(stat_card("BEST STREAK", s.pb.to_string(), false))
-        .child(stat_card("MATCHES", s.total.to_string(), false))
-        .child(stat_card("AVG KILLS", s.average_label(), false))
-        .child(stat_card("4K RATE", format!("{}%", s.four_k_percent()), false))
 }
 
 impl MainView {
@@ -298,7 +292,24 @@ impl MainView {
                 .child(divider())
                 .child(undo),
             )
-            .child(section("Numbers", "").child(stats_row(&stats)))
+            .child(
+                section("Numbers", "")
+                    .child(
+                        div()
+                            .flex()
+                            .gap_3()
+                            .child(self.number_tile("CURRENT", Field::KillerCurrent, true))
+                            .child(self.number_tile("BEST STREAK", Field::KillerBest, false))
+                            .child(self.number_tile("MATCHES", Field::KillerMatches, false))
+                            .child(self.number_tile("4K MATCHES", Field::KillerFourK, false))
+                            .child(self.number_tile("TOTAL KILLS", Field::KillerKills, false)),
+                    )
+                    .child(muted(format!(
+                        "Average {} kills per match · 4K rate {}%",
+                        stats.average_label(),
+                        stats.four_k_percent()
+                    ))),
+            )
             .child(
                 section("On-screen overlay", "")
                     .child(setting_row(

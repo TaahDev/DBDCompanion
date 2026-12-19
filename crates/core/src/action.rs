@@ -79,6 +79,8 @@ pub enum StatsAction {
     StreakPlus,
     StreakMinus,
     ResetSession,
+    /// The numbers were typed in by hand (no [`Action`] behind it, only undo history).
+    Edit,
 }
 
 /// The actions that only flip a **setting** of the on-screen overlay (not part of undo).
@@ -234,20 +236,24 @@ impl Action {
 }
 
 impl StatsAction {
-    pub const fn as_action(self) -> Action {
+    /// The [`Action`] that causes this step; `None` for a manual edit.
+    pub const fn as_action(self) -> Option<Action> {
         match self {
-            StatsAction::Escape => Action::Escape,
-            StatsAction::Death => Action::Death,
-            StatsAction::StreakPlus => Action::StreakPlus,
-            StatsAction::StreakMinus => Action::StreakMinus,
-            StatsAction::ResetSession => Action::ResetSession,
+            StatsAction::Escape => Some(Action::Escape),
+            StatsAction::Death => Some(Action::Death),
+            StatsAction::StreakPlus => Some(Action::StreakPlus),
+            StatsAction::StreakMinus => Some(Action::StreakMinus),
+            StatsAction::ResetSession => Some(Action::ResetSession),
+            StatsAction::Edit => None,
         }
     }
-}
 
-impl From<StatsAction> for Action {
-    fn from(a: StatsAction) -> Self {
-        a.as_action()
+    /// Name for the undo tooltip.
+    pub const fn display_name(self) -> &'static str {
+        match self.as_action() {
+            Some(a) => a.display_name(),
+            None => "Manual edit",
+        }
     }
 }
 
@@ -342,9 +348,11 @@ mod tests {
         assert_eq!(Action::ToggleOverlayLock.class(), ActionClass::Setting(SettingToggle::OverlayLock));
         assert!(Action::Undo.changes_stats());
         assert!(!Action::ToggleOverlayVisible.changes_stats());
+        assert_eq!(StatsAction::Edit.as_action(), None);
+        assert_eq!(StatsAction::Edit.display_name(), "Manual edit");
         for a in Action::ALL {
             if let ActionClass::Stats(s) = a.class() {
-                assert_eq!(Action::from(s), a);
+                assert_eq!(s.as_action(), Some(a));
             }
         }
     }

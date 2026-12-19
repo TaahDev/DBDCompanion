@@ -94,11 +94,15 @@ pub fn format_hundredths(hundredths: u32) -> String {
 
 /// One undoable step: the killer, the kills that were recorded and the complete counters of that
 /// killer *before* the step (so undo also restores the best streak).
+///
+/// A `manual` step is a hand edit of the counters; `kills` means nothing then.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KillerHistoryEntry {
     pub killer: String,
     pub kills: u8,
     pub before: KillerStats,
+    #[serde(default)]
+    pub manual: bool,
 }
 
 /// Immutable copy of the killer state at one store version (part of the store `Snapshot`).
@@ -112,6 +116,8 @@ pub struct KillerSnapshot {
     pub can_undo: bool,
     /// The step `KillerUndo` would take back: killer slug and kills.
     pub last: Option<(String, u8)>,
+    /// The step `KillerUndo` would take back is a manual edit of the numbers (`last.1` is void).
+    pub last_manual: bool,
 }
 
 impl Default for KillerSnapshot {
@@ -218,8 +224,27 @@ impl KillerModel {
             killer: self.selected.clone(),
             kills: kills.min(MAX_KILLS),
             before,
+            manual: false,
         });
         self.stats.insert(self.selected.clone(), next);
+        self.trim();
+        true
+    }
+
+    /// Replaces the counters of the selected killer by hand-edited ones (sanitized). One undo
+    /// step. `false` (and no undo step) if nothing changed.
+    pub fn edit_selected(&mut self, mut next: KillerStats) -> bool {
+        next.sanitize();
+        let before = self.selected_stats();
+        if next == before {
+            return false;
+        }
+        self.history.push_back(KillerHistoryEntry { killer: self.selected.clone(), kills: 0, before, manual: true });
+        if next == KillerStats::default() {
+            self.stats.remove(&self.selected);
+        } else {
+            self.stats.insert(self.selected.clone(), next);
+        }
         self.trim();
         true
     }
@@ -254,6 +279,7 @@ impl KillerModel {
             stats: self.stats.clone(),
             can_undo: self.can_undo(),
             last: self.last().map(|e| (e.killer.clone(), e.kills)),
+            last_manual: self.last().is_some_and(|e| e.manual),
         }
     }
 
@@ -395,13 +421,37 @@ mod tests {
     }
 
     #[test]
+    fn manual_edit_is_one_undo_step() {
+        let mut m = KillerModel::new();
+        m.record(4);
+        assert!(m.edit_selected(s(7, 3, 2, 9, 99)));
+        assert_eq!(m.selected_stats(), s(2, 3, 2, 2, 8), "repaired: 4K and kills fit the matches");
+        assert!(m.snapshot().last_manual);
+        assert!(!m.edit_selected(m.selected_stats()), "same numbers: no undo step");
+        assert_eq!(m.history_len(), 2);
+        m.undo();
+        assert_eq!(m.selected_stats(), s(1, 1, 1, 1, 4));
+        assert!(!m.snapshot().last_manual);
+    }
+
+    #[test]
+    fn editing_everything_to_zero_unlists_the_killer() {
+        let mut m = KillerModel::new();
+        m.record(4);
+        assert!(m.edit_selected(KillerStats::default()));
+        assert!(m.all_stats().is_empty());
+        m.undo();
+        assert_eq!(m.selected_stats(), s(1, 1, 1, 1, 4));
+    }
+
+    #[test]
     fn from_parts_cleans_up() {
         let mut stats = BTreeMap::new();
         stats.insert("the-nurse".to_string(), s(9, 1, 2, 7, 50));
         stats.insert("ghost".to_string(), s(1, 1, 1, 1, 4));
         let history = vec![
-            KillerHistoryEntry { killer: "the-nurse".into(), kills: 4, before: KillerStats::default() },
-            KillerHistoryEntry { killer: "ghost".into(), kills: 4, before: KillerStats::default() },
+            KillerHistoryEntry { killer: "the-nurse".into(), kills: 4, before: KillerStats::default(), manual: false },
+            KillerHistoryEntry { killer: "ghost".into(), kills: 4, before: KillerStats::default(), manual: false },
         ];
         let m = KillerModel::from_parts("nobody", stats, history);
         assert_eq!(m.selected(), DEFAULT_KILLER);

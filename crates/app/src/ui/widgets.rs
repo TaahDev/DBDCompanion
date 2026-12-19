@@ -56,34 +56,6 @@ pub fn body(text: impl Into<SharedString>) -> Div {
     div().text_size(px(14.)).line_height(px(21.)).text_color(col(TEXT)).child(text.into())
 }
 
-/// Big number with a label (statistics). `accent` paints the number orange.
-pub fn stat_card(label: &str, value: String, accent: bool) -> Div {
-    div()
-        .flex_1()
-        .flex()
-        .flex_col()
-        .gap_1()
-        .px_4()
-        .py_3()
-        .rounded(px(RADIUS_MD))
-        .bg(col(INSET))
-        .child(
-            div()
-                .text_size(px(11.))
-                .font_weight(FontWeight::BOLD)
-                .text_color(col(MUTED))
-                .child(label.to_string()),
-        )
-        .child(
-            div()
-                .text_size(px(28.))
-                .line_height(px(32.))
-                .font_weight(FontWeight::BLACK)
-                .text_color(if accent { col(ACCENT) } else { col(TEXT) })
-                .child(value),
-        )
-}
-
 /// Keyboard key chip ("Shift+F5"), library: `.ta-kbd` (thicker bottom border).
 pub fn kbd(text: impl Into<SharedString>) -> Div {
     div()

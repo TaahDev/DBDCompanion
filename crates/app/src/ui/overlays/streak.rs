@@ -1,5 +1,5 @@
-//! Streak overlay: section "Control" (big Escape / Death / Undo buttons, corrections, numbers,
-//! on-screen switches) and section "Appearance" (title, accent colour, scale, badges).
+//! Streak overlay: section "Control" (big Escape / Death / Undo buttons, numbers that can be typed
+//! in, on-screen switches) and section "Appearance" (title, accent colour, scale, badges).
 //! Everything is applied live through `Store::update_settings`.
 
 use dbd_core::{Action, OverlaySettings, Snapshot, StatsAction};
@@ -10,24 +10,15 @@ use gpui_kit::prelude::*;
 use gpui_kit::*;
 
 use super::OverlayId;
+use super::numbers::Field;
 use super::super::MainView;
 use super::super::widgets::*;
 use crate::model::HotkeyStatus;
 use crate::theme::*;
 
-fn stats_row(s: &dbd_core::Stats) -> Div {
-    div()
-        .flex()
-        .gap_3()
-        .child(stat_card("CURRENT", s.current.to_string(), true))
-        .child(stat_card("PERSONAL BEST", s.pb.to_string(), false))
-        .child(stat_card("TOTAL", s.total.to_string(), false))
-        .child(stat_card("ESCAPE RATE", format!("{}%", s.er_percent()), false))
-}
-
 fn last_action_text(a: Option<StatsAction>) -> String {
     match a {
-        Some(a) => format!("Undoes: {}", a.as_action().display_name()),
+        Some(a) => format!("Undoes: {}", a.display_name()),
         None => "Nothing to undo".to_string(),
     }
 }
@@ -73,18 +64,6 @@ impl MainView {
                     None => div().text_size(px(12.)).text_color(col(MUTED)).child("no hotkey"),
                 })
         };
-        let small = |id: &'static str, label: &'static str, action: Action| {
-            div()
-                .flex()
-                .items_center()
-                .gap_2()
-                .child(Button::new(id).label(label).secondary().on_click(act(action)))
-                .child(match hotkey(action) {
-                    Some(h) => kbd(h),
-                    None => div(),
-                })
-        };
-
         let o = &snap.settings.overlay;
         let store = self.model.read(cx).store.clone();
         let store2 = store.clone();
@@ -103,17 +82,18 @@ impl MainView {
                         .child(big("undo", "Undo", Action::Undo, 2, !snap.can_undo, last_action_text(snap.last_action))),
                 ),
             )
-            .child(section("Numbers", "").child(stats_row(&snap.stats.lifetime)))
             .child(
-                section("Corrections", "Everything except locking/showing the overlay can be undone with “Undo”.").child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .gap_x_6()
-                        .gap_y_3()
-                        .child(small("plus", "Streak +1", Action::StreakPlus))
-                        .child(small("minus", "Streak −1", Action::StreakMinus)),
-                ),
+                section("Numbers", "")
+                    .child(
+                        div()
+                            .flex()
+                            .gap_3()
+                            .child(self.number_tile("CURRENT", Field::StreakCurrent, true))
+                            .child(self.number_tile("PERSONAL BEST", Field::StreakBest, false))
+                            .child(self.number_tile("TOTAL", Field::StreakTotal, false))
+                            .child(self.number_tile("ESCAPES", Field::StreakEscapes, false)),
+                    )
+                    .child(muted(format!("Escape rate {}%", snap.stats.lifetime.er_percent()))),
             )
             .child(
                 section("On-screen overlay", "")

@@ -79,12 +79,17 @@ impl Model {
         &mut self.killer
     }
 
-    /// Replaces the counters by hand-edited ones. The streak undo history is cleared (old
-    /// snapshots no longer fit); the killer state is not touched.
-    pub(crate) fn replace_stats(&mut self, mut stats: StatsState) {
+    /// Replaces the counters by hand-edited ones (sanitized). The edit is one undo step; the
+    /// killer state is not touched. `false` (and no undo step) if nothing changed.
+    pub(crate) fn edit_stats(&mut self, mut stats: StatsState) -> bool {
         stats.sanitize();
+        if stats == self.stats {
+            return false;
+        }
+        self.history.push_back(HistoryEntry { action: StatsAction::Edit, before: self.stats });
         self.stats = stats;
-        self.history.clear();
+        self.trim();
+        true
     }
 
     /// Undo history, oldest first.
@@ -262,15 +267,21 @@ mod tests {
     }
 
     #[test]
-    fn replace_stats_keeps_the_killer_state() {
+    fn edit_stats_is_one_undo_step_and_keeps_the_killer_state() {
         let mut m = Model::new();
         m.apply(StatsAction::Escape);
         m.killer_mut().record(4);
-        m.replace_stats(StatsState { lifetime: Stats { current: 1, pb: 1, total: 5, escapes: 9 }, ..Default::default() });
+        let edited = StatsState { lifetime: Stats { current: 1, pb: 1, total: 5, escapes: 9 }, ..Default::default() };
+        assert!(m.edit_stats(edited));
         assert_eq!(m.stats().lifetime.escapes, 5, "repaired");
-        assert!(!m.can_undo());
+        assert_eq!(m.history_len(), 2);
+        assert_eq!(m.last_action(), Some(StatsAction::Edit));
         assert_eq!(m.killer().selected_stats().four_k, 1);
         assert!(m.killer().can_undo());
+        assert!(!m.edit_stats(*m.stats()), "same numbers: no undo step");
+        assert_eq!(m.history_len(), 2);
+        assert_eq!(m.undo(), Some(StatsAction::Edit));
+        assert_eq!(m.stats().lifetime, Stats { current: 1, pb: 1, total: 1, escapes: 1 });
     }
 
     #[test]

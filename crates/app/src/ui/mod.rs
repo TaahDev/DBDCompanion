@@ -23,7 +23,7 @@ use gpui_kit::*;
 
 use crate::model::{AppModel, ServerState};
 use crate::theme::*;
-use overlays::{KillerControls, LookControls, OverlayId, OverlaySection, icon_of_overlay};
+use overlays::{KillerControls, LookControls, NumberInputs, OverlayId, OverlaySection, icon_of_overlay};
 use widgets::*;
 
 /// Sidebar width (outer, incl. padding) expanded / collapsed, and the length of the transition.
@@ -107,6 +107,8 @@ pub struct MainView {
     looks: [LookControls; 2],
     /// The inputs only the killer overlay has (portrait colour, killer gallery).
     killer: KillerControls,
+    /// The counters of the "Numbers" cards, typed in by hand.
+    numbers: NumberInputs,
     port_input: Entity<InputState>,
     token_input: Entity<InputState>,
     /// Sidebar shows only icons.
@@ -123,8 +125,9 @@ pub struct MainView {
 
 impl MainView {
     pub fn new(model: Entity<AppModel>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let settings = model.read(cx).snapshot.settings.clone();
-        let mut subs: Vec<Subscription> = vec![cx.observe(&model, |_, _, cx| cx.notify())];
+        let snapshot = model.read(cx).snapshot.clone();
+        let settings = snapshot.settings.clone();
+        let mut subs: Vec<Subscription> = Vec::new();
 
         let port_input = cx.new(|cx| {
             InputState::new(window, cx).default_value(settings.server.port.to_string()).placeholder("47823")
@@ -139,6 +142,13 @@ impl MainView {
             LookControls::new(OverlayId::Killer, &settings, window, cx, &mut subs),
         ];
         let killer = KillerControls::new(&settings, window, cx, &mut subs);
+        let numbers = NumberInputs::new(&snapshot, window, cx, &mut subs);
+
+        // every change of the store: redraw and show the new numbers in the fields
+        subs.push(cx.observe_in(&model, window, |this, _, window, cx| {
+            this.sync_numbers(None, window, cx);
+            cx.notify();
+        }));
 
         // validate the server fields while typing (applied with the button)
         subs.push(cx.subscribe_in(&port_input, window, |this: &mut Self, _s, ev: &gpui_kit::component::input::InputEvent, _w, cx| {
@@ -165,6 +175,7 @@ impl MainView {
             brand: Arc::new(Image::from_bytes(ImageFormat::Png, LOGO_PNG.to_vec())),
             looks,
             killer,
+            numbers,
             port_input,
             token_input,
             sidebar_collapsed: false,
