@@ -31,6 +31,9 @@ const SIDEBAR_WIDE: f32 = 240.;
 const SIDEBAR_NARROW: f32 = 64.;
 const SIDEBAR_ANIM: Duration = Duration::from_millis(220);
 
+/// Where the sidebar's "Report on GitHub" link leads.
+const GITHUB_ISSUES_URL: &str = "https://github.com/TaahDev/DBDCompanion/issues";
+
 static ICON_ESCAPE_PNG: &[u8] = include_bytes!("../../assets/icon-escape.png");
 /// App logo (sidebar title); the same artwork as the exe/tray icon.
 static LOGO_PNG: &[u8] = include_bytes!("../../assets/logo.png");
@@ -412,6 +415,24 @@ impl MainView {
             .when(show_quit_label, |b| b.label("Quit"))
             .tooltip("Quit DBDCompanion completely (overlays and hotkeys stop)")
             .on_click(cx.listener(|this, _, _, cx| this.model.update(cx, |m, cx| m.quit(cx))));
+        let issues_link = tip(
+            div()
+                .id("link-github-issues")
+                .flex()
+                .items_center()
+                .h(px(30.))
+                .mx_1()
+                .rounded(px(RADIUS_MD))
+                .cursor_pointer()
+                .text_size(px(12.5))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(col(MUTED))
+                .hover(|d| d.bg(col(INSET)).text_color(col(TEXT)))
+                .on_click(|_, _, cx| cx.open_url(GITHUB_ISSUES_URL))
+                .child(icon_cell(36.).child(Icon::default().path("icons/github.svg").size_4()))
+                .child(div().flex_1().whitespace_nowrap().child("Open on GitHub")),
+            "Found a bug or have an idea? Open an issue on GitHub".into(),
+        );
         let footer = div()
             .flex()
             .flex_col()
@@ -422,6 +443,7 @@ impl MainView {
             .child(status_row("status-server", server_color, server_text))
             .child(status_row("status-hotkeys", hotkey_color, hotkey_text))
             .when(save_error, |d| d.child(status_row("status-save", DANGER, "Save failed".to_string())))
+            .child(issues_link)
             .child(div().pt_1().px_1().child(quit));
 
         // no transition on the first frame

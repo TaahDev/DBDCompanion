@@ -6,6 +6,7 @@ target/
 CLAUDE.md
 CLAUDE.local.md
 .claude/settings.local.json
+.claude/skills/
 
 # Secrets / local config (nothing like this is used today, kept as a safety net)
 .env
