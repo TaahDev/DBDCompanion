@@ -14,6 +14,7 @@
 - **Global hotkeys**: freely assignable, and they also work while Dead by Daylight is in the foreground
 - **Undo** for every input, plus manual streak ±1 and session reset
 - **Customizable**: title, accent color, size, opacity and visible tiles
+- **Lightweight**: about 75 MB RAM and ~1% CPU, see [Performance](#performance)
 - Runs in the tray, optionally with Windows startup
 - A single EXE, no installer, no account, no cloud. All data stays on your PC.
 
@@ -46,6 +47,17 @@ The server only runs on your own PC (`127.0.0.1`). Optionally, you can set an ac
 ## Data
 
 Settings and statistics are stored in `%APPDATA%\DBDOverlays`. You can open the folder via *Info → Open data folder*. To reset, delete it while the app is closed.
+
+## Performance
+
+DBDCompanion is lightweight.
+
+- **RAM usage:** ~75 MB
+- **VRAM usage:** ~50 MB
+- **CPU usage:** ~1% of one core
+- **In the tray:** ~70 MB RAM, ~30 MB VRAM
+
+Measured on a Ryzen 7 9800X3D with an RTX 5080.
 
 ## Build it yourself
 

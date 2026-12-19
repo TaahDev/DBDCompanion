@@ -498,8 +498,12 @@ pub fn open_overlay_window(model: Entity<AppModel>, id: OverlayId, cx: &mut App)
         let ow = cx.update(|cx| model.read(cx).overlays[id.index()]);
         if let Some(ow) = ow {
             place_and_size(&ow, id, &spec);
-            if spec.visible {
-                ow.set_visible(true);
+            // Every window is shown once, even if it should stay hidden: a GPUI window that was
+            // never shown keeps requesting frames and pins the main thread at ~100% of a core.
+            // Show + hide in the same message-loop turn, so nothing reaches the screen.
+            ow.set_visible(true);
+            if !spec.visible {
+                ow.set_visible(false);
             }
             log::info!("{id:?} overlay window ready (visible: {}, locked: {})", spec.visible, spec.locked);
         }
