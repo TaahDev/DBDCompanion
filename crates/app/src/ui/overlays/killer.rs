@@ -424,7 +424,7 @@ impl MainView {
             .flex_col()
             .gap_4()
             .child(self.render_look_text_color(OverlayId::Killer, snap, cx))
-            .child(self.render_look_size(OverlayId::Killer, snap, badges))
+            .child(self.render_look_size(OverlayId::Killer, snap, Some(badges)))
             .child(portrait)
             .child(
                 div().flex().child(

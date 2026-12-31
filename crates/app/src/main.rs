@@ -3,7 +3,7 @@
 //! * `--log`          verbose log (debug level) echoed to stderr, in addition to the log file
 //! * `--quit-after N` quit after N seconds (automated tests)
 //! * `--minimized`  start hidden in the tray (used by the autostart entry)
-//! * `--tab overlay|obs|hotkeys|settings|info|appearance|killer|killer-appearance|duel|duel-appearance`  start on this tab (screenshots)
+//! * `--tab overlay|obs|hotkeys|settings|info|appearance|killer|killer-appearance|duel|duel-appearance|randomizer|randomizer-appearance`  start on this tab (screenshots)
 //!
 //! Environment: `DBD_OVERLAYS_DATA_DIR` moves config/stats/log (tests, portable use),
 //! `DBD_OVERLAYS_LOG=debug` is the same as `--log` without the stderr echo.
@@ -18,6 +18,7 @@ mod logging;
 mod model;
 mod overlay;
 mod prefs;
+mod randomizer_reel;
 mod texts;
 mod theme;
 mod tray;
@@ -60,6 +61,8 @@ fn parse_args() -> Args {
                     Some("killer-appearance") => 7,
                     Some("duel") => 8,
                     Some("duel-appearance") => 9,
+                    Some("randomizer") => 10,
+                    Some("randomizer-appearance") => 11,
                     _ => 0,
                 }
             }

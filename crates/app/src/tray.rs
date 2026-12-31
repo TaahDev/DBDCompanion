@@ -11,6 +11,7 @@ pub enum TrayCommand {
     ToggleLock,
     ToggleKillerLock,
     ToggleDuelLock,
+    ToggleRandomizerLock,
     Quit,
 }
 
@@ -19,6 +20,7 @@ pub struct Tray {
     lock_item: MenuItem,
     killer_lock_item: MenuItem,
     duel_lock_item: MenuItem,
+    randomizer_lock_item: MenuItem,
 }
 
 fn lock_text(locked: bool) -> &'static str {
@@ -33,6 +35,10 @@ fn duel_lock_text(locked: bool) -> &'static str {
     if locked { "Unlock 1v1 timer overlay (movable)" } else { "Lock 1v1 timer overlay (click-through)" }
 }
 
+fn randomizer_lock_text(locked: bool) -> &'static str {
+    if locked { "Unlock killer randomizer overlay (movable)" } else { "Lock killer randomizer overlay (click-through)" }
+}
+
 fn load_icon() -> Result<Icon, String> {
     let bytes = include_bytes!("../assets/app-icon.ico");
     let img = image::load_from_memory_with_format(bytes, image::ImageFormat::Ico).map_err(|e| e.to_string())?;
@@ -42,17 +48,15 @@ fn load_icon() -> Result<Icon, String> {
 }
 
 impl Tray {
-    pub fn new(
-        tx: async_channel::Sender<TrayCommand>,
-        locked: bool,
-        killer_locked: bool,
-        duel_locked: bool,
-    ) -> Result<Self, String> {
+    /// `locked`: lock state of the streak, killer streak, 1v1 timer and killer randomizer overlay.
+    pub fn new(tx: async_channel::Sender<TrayCommand>, locked: [bool; 4]) -> Result<Self, String> {
+        let [locked, killer_locked, duel_locked, randomizer_locked] = locked;
         let icon = load_icon()?;
         let show = MenuItem::new("Show window", true, None);
         let lock_item = MenuItem::new(lock_text(locked), true, None);
         let killer_lock_item = MenuItem::new(killer_lock_text(killer_locked), true, None);
         let duel_lock_item = MenuItem::new(duel_lock_text(duel_locked), true, None);
+        let randomizer_lock_item = MenuItem::new(randomizer_lock_text(randomizer_locked), true, None);
         let quit = MenuItem::new("Quit", true, None);
         let menu = Menu::new();
         menu.append_items(&[
@@ -60,34 +64,25 @@ impl Tray {
             &lock_item,
             &killer_lock_item,
             &duel_lock_item,
+            &randomizer_lock_item,
             &PredefinedMenuItem::separator(),
             &quit,
         ])
             .map_err(|e| e.to_string())?;
 
-        let (show_id, lock_id, killer_lock_id, duel_lock_id, quit_id): (MenuId, MenuId, MenuId, MenuId, MenuId) = (
-            show.id().clone(),
-            lock_item.id().clone(),
-            killer_lock_item.id().clone(),
-            duel_lock_item.id().clone(),
-            quit.id().clone(),
-        );
+        let commands: [(MenuId, TrayCommand); 6] = [
+            (show.id().clone(), TrayCommand::ShowWindow),
+            (lock_item.id().clone(), TrayCommand::ToggleLock),
+            (killer_lock_item.id().clone(), TrayCommand::ToggleKillerLock),
+            (duel_lock_item.id().clone(), TrayCommand::ToggleDuelLock),
+            (randomizer_lock_item.id().clone(), TrayCommand::ToggleRandomizerLock),
+            (quit.id().clone(), TrayCommand::Quit),
+        ];
         let tx_menu = tx.clone();
         MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |e: MenuEvent| {
-            let cmd = if e.id == show_id {
-                TrayCommand::ShowWindow
-            } else if e.id == lock_id {
-                TrayCommand::ToggleLock
-            } else if e.id == killer_lock_id {
-                TrayCommand::ToggleKillerLock
-            } else if e.id == duel_lock_id {
-                TrayCommand::ToggleDuelLock
-            } else if e.id == quit_id {
-                TrayCommand::Quit
-            } else {
-                return;
-            };
-            let _ = tx_menu.try_send(cmd);
+            if let Some((_, cmd)) = commands.iter().find(|(id, _)| *id == e.id) {
+                let _ = tx_menu.try_send(*cmd);
+            }
         })));
         TrayIconEvent::set_event_handler(Some(move |e: TrayIconEvent| {
             if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. }
@@ -104,7 +99,7 @@ impl Tray {
             .with_icon(icon)
             .build()
             .map_err(|e| e.to_string())?;
-        Ok(Self { _icon: icon, lock_item, killer_lock_item, duel_lock_item })
+        Ok(Self { _icon: icon, lock_item, killer_lock_item, duel_lock_item, randomizer_lock_item })
     }
 
     pub fn set_locked(&self, locked: bool) {
@@ -117,5 +112,9 @@ impl Tray {
 
     pub fn set_duel_locked(&self, locked: bool) {
         self.duel_lock_item.set_text(duel_lock_text(locked));
+    }
+
+    pub fn set_randomizer_locked(&self, locked: bool) {
+        self.randomizer_lock_item.set_text(randomizer_lock_text(locked));
     }
 }

@@ -417,7 +417,7 @@ impl MainView {
             .flex_col()
             .gap_4()
             .child(self.render_look_text_color(OverlayId::Duel, snap, cx))
-            .child(self.render_look_size(OverlayId::Duel, snap, badges))
+            .child(self.render_look_size(OverlayId::Duel, snap, Some(badges)))
             .child(
                 div().flex().child(
                     Button::new("reset-duel-appearance")

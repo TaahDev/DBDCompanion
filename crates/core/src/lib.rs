@@ -13,7 +13,8 @@
 //! | [`settings`] | [`Settings`] (hotkeys as strings, server, overlay) with serde defaults |
 //! | [`killers`], [`killer`] | killer catalog, per-killer streak counters + their own undo history |
 //! | [`duel`] | 1v1 timer: [`DuelModel`] (timer, saved times, series score) |
-//! | [`view`] | [`OverlayView`], [`KillerOverlayView`], [`DuelOverlayView`] and [`AppView`]: the JSON pushed to the OBS pages |
+//! | [`randomizer`] | killer randomizer: [`RandomizerModel`] (reel of killer cards, spin) |
+//! | [`view`] | [`OverlayView`], [`KillerOverlayView`], [`DuelOverlayView`], [`RandomizerOverlayView`] and [`AppView`]: the JSON pushed to the OBS pages |
 //! | [`persist`] | [`Storage`]: atomic, tolerant `config.toml` / `stats.json` |
 //! | `watch` (feature `tokio-watch`) | `overlay_watch(&Store)` -> `watch::Receiver<AppView>` |
 //!
@@ -38,6 +39,7 @@ pub mod killer;
 pub mod killers;
 pub mod model;
 pub mod persist;
+pub mod randomizer;
 pub mod settings;
 pub mod stats;
 pub mod store;
@@ -52,12 +54,13 @@ pub use killer::{KillerHistoryEntry, KillerModel, KillerSnapshot, KillerStats, M
 pub use killers::{DEFAULT_KILLER, KILLER_COUNT, KILLERS, Killer, killer_by_slug};
 pub use model::{HISTORY_LIMIT, HistoryEntry, Model};
 pub use persist::{DuelFile, KillerFile, LoadIssue, LoadIssueKind, Loaded, Storage, StorageError, StatsFile, data_dir};
+pub use randomizer::{RandomizerModel, RandomizerSnapshot, SPIN_MS, VISIBLE_CARDS};
 pub use settings::{
     DUEL_OVERLAY_BASE_HEIGHT, DUEL_OVERLAY_BASE_WIDTH, DuelOverlaySettings, DuelTiles,
     KILLER_OVERLAY_BASE_HEIGHT, KILLER_OVERLAY_BASE_WIDTH, KillerOverlaySettings, KillerTiles, MonitorHint,
-    OVERLAY_BASE_HEIGHT, OVERLAY_BASE_WIDTH, OverlayPosition, OverlaySettings, ServerSettings, Settings,
-    VisibleTiles, default_hotkey,
+    OVERLAY_BASE_HEIGHT, OVERLAY_BASE_WIDTH, OverlayPosition, OverlaySettings, RANDOMIZER_OVERLAY_BASE_HEIGHT,
+    RANDOMIZER_OVERLAY_BASE_WIDTH, RandomizerOverlaySettings, ServerSettings, Settings, VisibleTiles, default_hotkey,
 };
 pub use stats::{StatScope, Stats, StatsState, reduce};
 pub use store::{Change, Dirty, Snapshot, Store, Subscription};
-pub use view::{AppView, DuelOverlayView, DuelPlayerView, DuelRole, KillerOverlayView, OverlayView};
+pub use view::{AppView, DuelOverlayView, DuelPlayerView, DuelRole, KillerOverlayView, OverlayView, RandomizerCard, RandomizerOverlayView};

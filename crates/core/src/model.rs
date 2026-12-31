@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::action::StatsAction;
 use crate::duel::DuelModel;
 use crate::killer::KillerModel;
+use crate::randomizer::RandomizerModel;
 use crate::stats::{StatsState, reduce};
 
 /// Maximum number of undo steps that are kept (and persisted).
@@ -32,6 +33,8 @@ pub struct Model {
     killer: KillerModel,
     /// 1v1 timer: saved times, series score and the timer itself.
     duel: DuelModel,
+    /// Killer randomizer: the reel and its spin (not persisted).
+    randomizer: RandomizerModel,
 }
 
 impl Default for Model {
@@ -53,6 +56,7 @@ impl Model {
             limit: limit.max(1),
             killer: KillerModel::new(),
             duel: DuelModel::new(),
+            randomizer: RandomizerModel::new(),
         }
     }
 
@@ -66,6 +70,7 @@ impl Model {
             limit: HISTORY_LIMIT,
             killer: KillerModel::new(),
             duel: DuelModel::new(),
+            randomizer: RandomizerModel::new(),
         };
         m.trim();
         m
@@ -101,6 +106,14 @@ impl Model {
 
     pub(crate) fn duel_mut(&mut self) -> &mut DuelModel {
         &mut self.duel
+    }
+
+    pub fn randomizer(&self) -> &RandomizerModel {
+        &self.randomizer
+    }
+
+    pub(crate) fn randomizer_mut(&mut self) -> &mut RandomizerModel {
+        &mut self.randomizer
     }
 
     /// Replaces the counters by hand-edited ones (sanitized). The edit is one undo step; the

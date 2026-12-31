@@ -4,11 +4,12 @@
 //! back to the defaults, unknown fields are ignored. Call [`Settings::sanitize`] after
 //! loading or editing – it clamps values into valid ranges.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
 use crate::action::Action;
+use crate::killers::{KILLERS, Killer, is_killer_slug};
 use crate::stats::StatScope;
 
 /// Version of the `config.toml` layout. Bump on incompatible changes and add a migration
@@ -29,8 +30,14 @@ pub const KILLER_OVERLAY_BASE_HEIGHT: u32 = 110;
 pub const DUEL_OVERLAY_BASE_WIDTH: u32 = 860;
 pub const DUEL_OVERLAY_BASE_HEIGHT: u32 = 124;
 
+/// Size of the killer randomizer window at scale 1.0: five killer cards with the arrow above them.
+pub const RANDOMIZER_OVERLAY_BASE_WIDTH: u32 = 680;
+pub const RANDOMIZER_OVERLAY_BASE_HEIGHT: u32 = 190;
+
 pub const DEFAULT_ACCENT: &str = "#00FBFF";
 pub const DEFAULT_TITLE: &str = "Streak";
+/// Default colour of the killer randomizer's arrow (and of the frame around the drawn killer).
+pub const DEFAULT_RANDOMIZER_ACCENT: &str = "#FF2D2D";
 /// Default title of the killer overlay: its streak counts 4K matches.
 pub const DEFAULT_KILLER_TITLE: &str = "4K Streak";
 /// Fill behind the killer portrait when it sits in a circle (same as DBDRanked).
@@ -58,7 +65,8 @@ pub const DEFAULT_SERVER_PORT: u16 = 47823;
 /// "bigger") session reset. The killer streak overlay uses the same keys with another
 /// modifier: Ctrl+Alt+F5…F9 for 4K…0K, Ctrl+Alt+F10 for its undo and Ctrl+Shift+F11/F12
 /// for its overlay. The 1v1 timer is the exception for the two keys pressed most often: plain F5 (start) and
-/// F6 (stop). Save, discard, switch survivor, new match, lock and show use Alt+Shift+F7…F12. They are only strings here – the app validates them with
+/// F6 (stop). Save, discard, switch survivor, new match, lock and show use Alt+Shift+F7…F12.
+/// The killer randomizer has Ctrl+Shift+F7 (spin), F8 (lock) and F9 (show). They are only strings here – the app validates them with
 /// `hotkeys::KeyCombo` and reports conflicts.
 pub const fn default_hotkey(action: Action) -> &'static str {
     match action {
@@ -86,6 +94,9 @@ pub const fn default_hotkey(action: Action) -> &'static str {
         Action::DuelNewMatch => "Alt+Shift+F10",
         Action::ToggleDuelOverlayLock => "Alt+Shift+F11",
         Action::ToggleDuelOverlayVisible => "Alt+Shift+F12",
+        Action::RandomizerSpin => "Ctrl+Shift+F7",
+        Action::ToggleRandomizerOverlayLock => "Ctrl+Shift+F8",
+        Action::ToggleRandomizerOverlayVisible => "Ctrl+Shift+F9",
     }
 }
 
@@ -102,6 +113,8 @@ pub struct Settings {
     pub killer_overlay: KillerOverlaySettings,
     /// The 1v1 timer overlay (player names, own look, position, lock and visibility).
     pub duel_overlay: DuelOverlaySettings,
+    /// The killer randomizer overlay (own look, position, lock and visibility).
+    pub randomizer_overlay: RandomizerOverlaySettings,
 }
 
 impl Default for Settings {
@@ -113,6 +126,7 @@ impl Default for Settings {
             overlay: OverlaySettings::default(),
             killer_overlay: KillerOverlaySettings::default(),
             duel_overlay: DuelOverlaySettings::default(),
+            randomizer_overlay: RandomizerOverlaySettings::default(),
         }
     }
 }
@@ -146,6 +160,7 @@ impl Settings {
         self.overlay.sanitize();
         self.killer_overlay.sanitize();
         self.duel_overlay.sanitize();
+        self.randomizer_overlay.sanitize();
     }
 }
 
@@ -462,6 +477,70 @@ impl DuelOverlaySettings {
     }
 }
 
+/// Look and placement of the killer randomizer overlay: five killer cards under an arrow.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct RandomizerOverlaySettings {
+    /// Colour of the arrow and of the frame around the drawn killer, as `#RRGGBB`.
+    pub accent_color: String,
+    /// Scale factor, 0.5 … 3.0 (applies to the web overlay and the on-screen window).
+    pub scale: f64,
+    /// Opacity of the card backgrounds, 0.0 … 1.0.
+    pub tile_opacity: f64,
+    /// Killers (slugs) that are switched off: never drawn. A killer added by an update is on.
+    pub disabled_killers: BTreeSet<String>,
+    /// Saved window position of the on-screen overlay; `None` = never moved (use default spot).
+    pub position: Option<OverlayPosition>,
+    /// Locked = click-through and fixed, unlocked = movable.
+    pub locked: bool,
+    /// On-screen overlay shown. (Does not affect the OBS browser source.)
+    pub visible: bool,
+}
+
+impl Default for RandomizerOverlaySettings {
+    fn default() -> Self {
+        Self {
+            accent_color: DEFAULT_RANDOMIZER_ACCENT.to_string(),
+            scale: 1.0,
+            tile_opacity: 0.85,
+            disabled_killers: BTreeSet::new(),
+            position: None,
+            locked: true,
+            // Off until the user turns it on, like the other overlays that came with an update.
+            visible: false,
+        }
+    }
+}
+
+impl RandomizerOverlaySettings {
+    pub fn is_killer_enabled(&self, slug: &str) -> bool {
+        !self.disabled_killers.contains(slug)
+    }
+
+    pub fn toggle_killer(&mut self, slug: &str) {
+        if !self.disabled_killers.remove(slug) {
+            self.disabled_killers.insert(slug.to_string());
+        }
+    }
+
+    pub fn set_all_killers(&mut self, enabled: bool) {
+        self.disabled_killers =
+            if enabled { BTreeSet::new() } else { KILLERS.iter().map(|k| k.slug.to_string()).collect() };
+    }
+
+    /// The killers a spin can land on.
+    pub fn enabled_killers(&self) -> Vec<&'static Killer> {
+        KILLERS.iter().filter(|k| self.is_killer_enabled(k.slug)).collect()
+    }
+
+    pub fn sanitize(&mut self) {
+        self.accent_color = normalized_hex(&self.accent_color, DEFAULT_RANDOMIZER_ACCENT);
+        self.disabled_killers.retain(|slug| is_killer_slug(slug));
+        self.scale = clamp_finite(self.scale, MIN_SCALE, MAX_SCALE, 1.0);
+        self.tile_opacity = clamp_finite(self.tile_opacity, 0.0, 1.0, 0.85);
+    }
+}
+
 /// `#RRGGBB` in upper case, or `fallback` if `s` is not a valid colour.
 fn normalized_hex(s: &str, fallback: &str) -> String {
     if is_hex_color(s) { s.to_ascii_uppercase() } else { fallback.to_string() }
@@ -516,6 +595,42 @@ mod tests {
         assert_eq!(d.player_two, "");
         assert_eq!(d.player_name(1), "Opponent", "an empty name falls back to the default");
         assert_eq!(d.player_name(0).chars().count(), MAX_NAME_CHARS);
+    }
+
+    #[test]
+    fn randomizer_overlay_defaults_and_sanitize() {
+        let s: Settings = toml::from_str("[overlay]\ntitle = \"RUN\"\n").unwrap();
+        let mut r = s.randomizer_overlay;
+        assert_eq!(r, RandomizerOverlaySettings::default());
+        assert!(r.locked && !r.visible, "an update must not pop up a new overlay");
+        r.scale = f64::NAN;
+        r.tile_opacity = -1.0;
+        r.accent_color = "url(x)".into();
+        r.sanitize();
+        assert_eq!((r.scale, r.tile_opacity, r.accent_color.as_str()), (1.0, 0.0, "#FF2D2D"));
+    }
+
+    #[test]
+    fn randomizer_killers_can_be_switched_off() {
+        let mut s = Settings::default();
+        let r = &mut s.randomizer_overlay;
+        assert_eq!(r.enabled_killers().len(), KILLERS.len(), "all on by default");
+        r.toggle_killer("the-nurse");
+        r.disabled_killers.insert("nobody".into());
+        r.sanitize();
+        assert!(!r.is_killer_enabled("the-nurse") && r.is_killer_enabled("the-trapper"));
+        assert_eq!(r.disabled_killers.len(), 1, "unknown killers are dropped");
+        // survives config.toml, also next to a saved window position
+        s.randomizer_overlay.position = Some(OverlayPosition { x: 1, y: 2, monitor: None });
+        let back: Settings = toml::from_str(&toml::to_string_pretty(&s).unwrap()).unwrap();
+        assert_eq!(back, s);
+        let r = &mut s.randomizer_overlay;
+        r.toggle_killer("the-nurse");
+        assert!(r.is_killer_enabled("the-nurse"));
+        r.set_all_killers(false);
+        assert!(r.enabled_killers().is_empty());
+        r.set_all_killers(true);
+        assert_eq!(r.enabled_killers().len(), KILLERS.len());
     }
 
     #[test]

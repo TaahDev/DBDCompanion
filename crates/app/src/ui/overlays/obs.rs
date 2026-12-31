@@ -53,6 +53,7 @@ impl MainView {
             OverlayId::Streak => ActionGroup::Streak,
             OverlayId::Killer => ActionGroup::Killer,
             OverlayId::Duel => ActionGroup::Duel,
+            OverlayId::Randomizer => ActionGroup::Randomizer,
         };
         let action_names = Action::ALL
             .into_iter()
@@ -64,6 +65,7 @@ impl MainView {
             OverlayId::Streak => "escape",
             OverlayId::Killer => "killer_4k",
             OverlayId::Duel => "duel_start",
+            OverlayId::Randomizer => "randomizer_spin",
         };
         let w = (f64::from(bw) * scale).round() as u32;
         let h = (f64::from(bh) * scale).round() as u32;

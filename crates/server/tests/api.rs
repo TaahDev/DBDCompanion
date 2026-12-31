@@ -243,6 +243,13 @@ async fn serves_embedded_pages_and_state() {
     assert!(r.headers.contains("content-type: text/javascript"));
     let r = http(port, "GET", "/assets/overlay-duel/duel.css", &[]).await;
     assert_eq!(r.status, 200);
+    let r = http(port, "GET", "/overlay/randomizer", &[]).await;
+    assert_eq!(r.status, 200);
+    assert!(r.body.contains("randomizer.js"));
+    for file in ["randomizer.js", "randomizer.css"] {
+        let r = http(port, "GET", &format!("/assets/overlay-randomizer/{file}"), &[]).await;
+        assert_eq!(r.status, 200, "{file}");
+    }
     let r = http(port, "GET", "/assets/killers/the-nurse.webp", &[]).await;
     assert_eq!(r.status, 200);
     assert!(r.headers.contains("content-type: image/webp"));

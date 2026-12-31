@@ -1,13 +1,13 @@
 //! The on-screen overlays: GPUI views (same look as the OBS pages, `web/overlay-streak` and
 //! `web/overlay-killer-streak`, measurements from `web/tokens.json`) and the creation of their
-//! transparent, click-through windows. The app has two of them, see [`OverlayId`].
+//! transparent, click-through windows. One per overlay, see [`OverlayId`].
 //!
 //! Look (taken from the "banner" overlay of DBDRanked): a dark bar with a gradient whose left and
 //! right edges are slanted by 9°, the current streak as a big number on the left and, beside it, the
 //! editable title in heavy Montserrat above a row of pill badges – Best, Total, Escape – each with an
 //! accent-coloured icon, the number and a small label. The killer streak overlay is the same bar
 //! with the portrait of the selected killer on the right and "Avg" instead of "Escape". The 1v1
-//! timer is drawn by `duel_bar` on the same bar.
+//! timer is drawn by `duel_bar` on the same bar, the killer cards of the randomizer by `randomizer_reel`.
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use dbd_core::{
     DUEL_OVERLAY_BASE_HEIGHT, DUEL_OVERLAY_BASE_WIDTH, DuelOverlayView, KILLER_OVERLAY_BASE_HEIGHT,
     KILLER_OVERLAY_BASE_WIDTH, KillerOverlayView, OVERLAY_BASE_HEIGHT, OVERLAY_BASE_WIDTH, OverlayPosition,
-    OverlayView, Settings, app_info,
+    OverlayView, RANDOMIZER_OVERLAY_BASE_HEIGHT, RANDOMIZER_OVERLAY_BASE_WIDTH, Settings, app_info,
 };
 use gpui_kit::prelude::*;
 use gpui_kit::*;
@@ -26,6 +26,7 @@ use crate::convert::{parse_hex_color, to_placement};
 use crate::duel_bar;
 use crate::killer_images;
 use crate::model::AppModel;
+use crate::randomizer_reel;
 
 /// The overlays the app knows. Each one has its own window, look, position, lock and visibility.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -33,10 +34,11 @@ pub enum OverlayId {
     Streak,
     Killer,
     Duel,
+    Randomizer,
 }
 
 impl OverlayId {
-    pub const ALL: [OverlayId; 3] = [OverlayId::Streak, OverlayId::Killer, OverlayId::Duel];
+    pub const ALL: [OverlayId; 4] = [OverlayId::Streak, OverlayId::Killer, OverlayId::Duel, OverlayId::Randomizer];
 
     /// Number of overlays (length of the per-overlay arrays).
     pub const COUNT: usize = Self::ALL.len();
@@ -47,6 +49,7 @@ impl OverlayId {
             OverlayId::Streak => 0,
             OverlayId::Killer => 1,
             OverlayId::Duel => 2,
+            OverlayId::Randomizer => 3,
         }
     }
 
@@ -55,6 +58,7 @@ impl OverlayId {
             OverlayId::Streak => app_info::overlay_window_title(),
             OverlayId::Killer => app_info::killer_overlay_window_title(),
             OverlayId::Duel => app_info::duel_overlay_window_title(),
+            OverlayId::Randomizer => app_info::randomizer_overlay_window_title(),
         }
     }
 }
@@ -100,6 +104,13 @@ impl WindowSpec {
                 locked: s.duel_overlay.locked,
                 visible: s.duel_overlay.visible,
             },
+            OverlayId::Randomizer => Self {
+                base: (RANDOMIZER_OVERLAY_BASE_WIDTH, RANDOMIZER_OVERLAY_BASE_HEIGHT),
+                scale: s.randomizer_overlay.scale,
+                position: s.randomizer_overlay.position.clone(),
+                locked: s.randomizer_overlay.locked,
+                visible: s.randomizer_overlay.visible,
+            },
         }
     }
 
@@ -110,7 +121,7 @@ impl WindowSpec {
     }
 }
 
-const BAR_RGB: u32 = 0x0E0E12;
+pub(crate) const BAR_RGB: u32 = 0x0E0E12;
 pub(crate) const WHITE: u32 = 0xFFFFFF;
 /// Badge background: white at 10 %.
 pub(crate) const BADGE_BG: u32 = 0xFFFFFF1A;
@@ -192,6 +203,24 @@ impl OverlayRoot {
         let scale = o.scale as f32;
         let accent = parse_hex_color(&view.accent).unwrap_or(0x00FBFF);
         (duel_bar::card(&view, elapsed, pulse, scale), scale, o.locked, accent)
+    }
+
+    /// The cards of the killer randomizer. Asks for the next frame while they move; a hidden window
+    /// needs none (showing it changes the model, which redraws it).
+    fn randomizer_card(&mut self, window: &mut Window, cx: &mut Context<Self>) -> (Div, f32, bool, u32) {
+        let (randomizer, settings, visible) = {
+            let m = self.model.read(cx);
+            (m.snapshot.randomizer.clone(), m.snapshot.settings.clone(), m.window_spec(self.id).visible)
+        };
+        let o = &settings.randomizer_overlay;
+        let now = Instant::now();
+        if visible && randomizer_reel::is_animating(&randomizer, now) {
+            window.request_animation_frame();
+        }
+        let scale = o.scale as f32;
+        let accent = parse_hex_color(&o.accent_color).unwrap_or(0xFF2D2D);
+        let card = randomizer_reel::reel(&randomizer, now, accent, o.tile_opacity as f32, scale, window, cx);
+        (card, scale, o.locked, accent)
     }
 }
 
@@ -412,7 +441,7 @@ fn bar_card(bar: Bar, s: f32) -> Div {
 }
 
 impl Render for OverlayRoot {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (card, s, locked, accent) = match self.id {
             OverlayId::Streak | OverlayId::Killer => {
                 let snap = &self.model.read(cx).snapshot;
@@ -427,12 +456,17 @@ impl Render for OverlayRoot {
                 (bar_card(bar, scale), scale, locked, accent)
             }
             OverlayId::Duel => self.duel_card(cx),
+            OverlayId::Randomizer => self.randomizer_card(window, cx),
         };
         let u = move |x: f32| px(x * s);
 
         // left margin: the slanted corners of the bar stick out to the left (the taller 1v1 bar by
         // ~10 px, so it needs a bit more and a narrower card to keep its right corners inside)
-        let margin = if self.id == OverlayId::Duel { 12. } else { 8. };
+        let margin = match self.id {
+            OverlayId::Streak | OverlayId::Killer => 8.,
+            OverlayId::Duel => 12.,
+            OverlayId::Randomizer => 0.,
+        };
         let content = div().size_full().flex().items_start().pl(u(margin)).child(card);
 
         let root = div()

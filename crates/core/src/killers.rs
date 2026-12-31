@@ -11,6 +11,13 @@ pub struct Killer {
     pub slug: &'static str,
 }
 
+impl Killer {
+    /// Name without the leading "The " (narrow labels).
+    pub fn short_name(&self) -> &'static str {
+        self.name.strip_prefix("The ").unwrap_or(self.name)
+    }
+}
+
 /// Number of killers in [`KILLERS`].
 pub const KILLER_COUNT: usize = 45;
 

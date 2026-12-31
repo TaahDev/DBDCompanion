@@ -37,6 +37,9 @@ fn action_hint(a: Action) -> &'static str {
         Action::DuelNewMatch => "Clear both saved times, back to round 1",
         Action::ToggleDuelOverlayLock => "Click-through ⇄ movable",
         Action::ToggleDuelOverlayVisible => "Show/hide on-screen 1v1 timer overlay",
+        Action::RandomizerSpin => "Spin to a random killer",
+        Action::ToggleRandomizerOverlayLock => "Click-through ⇄ movable",
+        Action::ToggleRandomizerOverlayVisible => "Show/hide on-screen killer randomizer",
     }
 }
 

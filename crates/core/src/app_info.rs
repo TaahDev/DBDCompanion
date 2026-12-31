@@ -36,3 +36,8 @@ pub fn killer_overlay_window_title() -> String {
 pub fn duel_overlay_window_title() -> String {
     format!("{APP_NAME} - 1v1 Timer Overlay")
 }
+
+/// Title of the on-screen killer randomizer overlay window.
+pub fn randomizer_overlay_window_title() -> String {
+    format!("{APP_NAME} - Killer Randomizer Overlay")
+}

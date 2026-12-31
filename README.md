@@ -11,6 +11,7 @@
 - **Streak overlay**: current streak, best value, total count and escape rate
 - **Killer Streak overlay**: 4K series per killer with portrait
 - **1v1 Timer overlay**: duel against a friend, both play survivor once, the longer time wins
+- **Killer Randomizer overlay**: spin through the killer cards and land on a random killer
 - **Two display modes**: as an OBS browser source or as an overlay directly on the screen (transparent, click-through, freely movable)
 - **Global hotkeys**: freely assignable, and they also work while Dead by Daylight is in the foreground
 - **Undo** for every input, plus manual streak ±1 and session reset
@@ -54,11 +55,15 @@ A time that is not saved is discarded by the next start. Once both times are sav
 <p><img src="docs/screenshots/duel-timer.png" alt="1v1 Timer, stopped and waiting to be saved" width="640"></p>
 <p><img src="docs/screenshots/duel-timer-result.png" alt="1v1 Timer, match result" width="640"></p>
 
+## Killer Randomizer
+
+Five killer cards with a red arrow above the middle one. Press *Spin* on the *Killer Randomizer* page or `Ctrl+Shift+F7`: the cards run through and stop on a random killer. Every killer has the same chance. Under *Enabled killers* you can switch off the ones that should not come up.
+
 ## Overlay in OBS
 
 1. Add a source: **Browser**.
-2. Paste the URL: `http://127.0.0.1:47823/overlay/streak` (Killer Streak: `/overlay/killer-streak`, 1v1 Timer: `/overlay/duel`). The app shows the URL under *Overlay → OBS* so you can copy it.
-3. Width × height: **640 × 110** (Killer Streak 740 × 110, 1v1 Timer 860 × 124), times the scale you set. The app shows the exact size.
+2. Paste the URL: `http://127.0.0.1:47823/overlay/streak` (Killer Streak: `/overlay/killer-streak`, 1v1 Timer: `/overlay/duel`, Killer Randomizer: `/overlay/randomizer`). The app shows the URL under *Overlay → OBS* so you can copy it.
+3. Width × height: **640 × 110** (Killer Streak 740 × 110, 1v1 Timer 860 × 124, Killer Randomizer 680 × 190), times the scale you set. The app shows the exact size.
 4. **Turn off** "Shutdown source when not visible".
 
 The server only runs on your own PC (`127.0.0.1`). Optionally, you can set an access token in the settings.

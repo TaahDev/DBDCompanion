@@ -22,9 +22,10 @@ use serde::{Deserialize, Serialize};
 use crate::duel::{DuelSnapshot, PLAYERS, TimerPhase, format_margin};
 use crate::killer::{KillerSnapshot, KillerStats};
 use crate::killers::killer_by_slug;
+use crate::randomizer::{RandomizerSnapshot, SPIN_MS};
 use crate::settings::{
-    DEFAULT_ACCENT, DEFAULT_PORTRAIT_COLOR, DuelOverlaySettings, DuelTiles, KillerOverlaySettings, KillerTiles,
-    OverlaySettings, VisibleTiles, is_hex_color,
+    DEFAULT_ACCENT, DEFAULT_PORTRAIT_COLOR, DEFAULT_RANDOMIZER_ACCENT, DuelOverlaySettings, DuelTiles,
+    KillerOverlaySettings, KillerTiles, OverlaySettings, RandomizerOverlaySettings, VisibleTiles, is_hex_color,
 };
 use crate::stats::{StatScope, StatsState};
 
@@ -273,15 +274,80 @@ impl Default for DuelOverlayView {
     }
 }
 
+/// One card of the killer randomizer.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RandomizerCard {
+    /// The portrait is `/assets/killers/<slug>.webp`.
+    pub slug: String,
+    /// Name without the leading "The ", e.g. `Nurse`.
+    pub name: String,
+}
+
+/// The data of the killer randomizer overlay: its look, the cards and the spin.
+///
+/// ```json
+/// {
+///   "accent": "#FF2D2D", "scale": 1.0, "tile_opacity": 0.85,
+///   "reel": [{ "slug": "the-nurse", "name": "Nurse" }, …],
+///   "start": 2, "target": 42, "started_unix_ms": 1767000000000, "spin_ms": 6000
+/// }
+/// ```
+///
+/// The page moves the reel by itself from card `start` to card `target` (same curve as
+/// `RandomizerModel::position`). `started_unix_ms` is `null` before the first spin.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct RandomizerOverlayView {
+    /// `#RRGGBB`, validated (safe to put into CSS).
+    pub accent: String,
+    pub scale: f64,
+    pub tile_opacity: f64,
+    pub reel: Vec<RandomizerCard>,
+    pub start: usize,
+    pub target: usize,
+    pub started_unix_ms: Option<u64>,
+    pub spin_ms: u64,
+}
+
+impl RandomizerOverlayView {
+    pub fn new(randomizer: &RandomizerSnapshot, overlay: &RandomizerOverlaySettings) -> Self {
+        Self {
+            accent: if is_hex_color(&overlay.accent_color) {
+                overlay.accent_color.to_ascii_uppercase()
+            } else {
+                DEFAULT_RANDOMIZER_ACCENT.to_string()
+            },
+            scale: overlay.scale,
+            tile_opacity: overlay.tile_opacity,
+            reel: randomizer
+                .reel()
+                .iter()
+                .map(|k| RandomizerCard { slug: k.slug.to_string(), name: k.short_name().to_string() })
+                .collect(),
+            start: randomizer.start(),
+            target: randomizer.target(),
+            started_unix_ms: randomizer.started().map(|c| c.unix_ms),
+            spin_ms: SPIN_MS,
+        }
+    }
+}
+
+impl Default for RandomizerOverlayView {
+    fn default() -> Self {
+        Self::new(&RandomizerSnapshot::default(), &RandomizerOverlaySettings::default())
+    }
+}
+
 /// What the OBS server pushes: the streak view with the other overlays' views next to it, so every
 /// overlay page reads the same message. The streak fields stay at the top level (the streak page
-/// does not know about the others), the killer view is the `killer` object, the 1v1 timer the `duel` object.
+/// does not know about the others), the killer view is the `killer` object, the 1v1 timer the `duel` object,
+/// the killer randomizer the `randomizer` object.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct AppView {
     #[serde(flatten)]
     pub streak: OverlayView,
     pub killer: KillerOverlayView,
     pub duel: DuelOverlayView,
+    pub randomizer: RandomizerOverlayView,
 }
 
 #[cfg(test)]
@@ -386,6 +452,18 @@ mod tests {
         assert_eq!(json["duel"]["players"][1]["role"], "killer");
         assert!(json["duel"]["started_unix_ms"].is_null());
         assert!(json["duel"]["tiles"]["wins"].as_bool().unwrap());
+    }
+
+    #[test]
+    fn app_view_carries_the_randomizer_view() {
+        let json = serde_json::to_value(AppView::default()).unwrap();
+        let r = &json["randomizer"];
+        assert_eq!(r["accent"], "#FF2D2D");
+        assert_eq!(r["reel"][0], serde_json::json!({ "slug": "the-trapper", "name": "Trapper" }));
+        assert_eq!((&r["start"], &r["target"]), (&2.into(), &2.into()));
+        assert!(r["started_unix_ms"].is_null());
+        let o = RandomizerOverlaySettings { accent_color: "red;}</style>".into(), ..Default::default() };
+        assert_eq!(RandomizerOverlayView::new(&RandomizerSnapshot::default(), &o).accent, DEFAULT_RANDOMIZER_ACCENT);
     }
 
     #[test]

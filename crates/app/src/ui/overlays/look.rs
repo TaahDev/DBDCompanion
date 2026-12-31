@@ -1,4 +1,4 @@
-//! The look controls both overlays share: title, accent colour, scale and background opacity.
+//! The look controls the overlays share: title, accent colour, scale and background opacity.
 //! Every overlay has its own set of inputs ([`LookControls`]); the settings they write to are
 //! picked by [`OverlayId`] (`look` / `look_mut`). Everything is applied live through
 //! `Store::update_settings`.
@@ -31,7 +31,8 @@ pub(super) const PRESETS: [(u32, &str); 8] = [
 /// The look settings every overlay has, read from the settings.
 #[derive(Clone, Debug)]
 pub struct Look {
-    pub title: String,
+    /// `None`: this overlay has no title.
+    pub title: Option<String>,
     pub accent: String,
     pub scale: f64,
     pub opacity: f64,
@@ -41,7 +42,7 @@ pub struct Look {
 
 /// The same fields, writable.
 pub struct LookMut<'a> {
-    pub title: &'a mut String,
+    pub title: Option<&'a mut String>,
     pub accent: &'a mut String,
     pub scale: &'a mut f64,
     pub opacity: &'a mut f64,
@@ -53,7 +54,7 @@ impl OverlayId {
             OverlayId::Streak => {
                 let o = &s.overlay;
                 Look {
-                    title: o.title.clone(),
+                    title: Some(o.title.clone()),
                     accent: o.accent_color.clone(),
                     scale: o.scale,
                     opacity: o.tile_opacity,
@@ -64,7 +65,7 @@ impl OverlayId {
             OverlayId::Killer => {
                 let o = &s.killer_overlay;
                 Look {
-                    title: o.title.clone(),
+                    title: Some(o.title.clone()),
                     accent: o.accent_color.clone(),
                     scale: o.scale,
                     opacity: o.tile_opacity,
@@ -75,7 +76,18 @@ impl OverlayId {
             OverlayId::Duel => {
                 let o = &s.duel_overlay;
                 Look {
-                    title: o.title.clone(),
+                    title: Some(o.title.clone()),
+                    accent: o.accent_color.clone(),
+                    scale: o.scale,
+                    opacity: o.tile_opacity,
+                    locked: o.locked,
+                    visible: o.visible,
+                }
+            }
+            OverlayId::Randomizer => {
+                let o = &s.randomizer_overlay;
+                Look {
+                    title: None,
                     accent: o.accent_color.clone(),
                     scale: o.scale,
                     opacity: o.tile_opacity,
@@ -91,7 +103,7 @@ impl OverlayId {
             OverlayId::Streak => {
                 let o = &mut s.overlay;
                 LookMut {
-                    title: &mut o.title,
+                    title: Some(&mut o.title),
                     accent: &mut o.accent_color,
                     scale: &mut o.scale,
                     opacity: &mut o.tile_opacity,
@@ -100,7 +112,7 @@ impl OverlayId {
             OverlayId::Killer => {
                 let o = &mut s.killer_overlay;
                 LookMut {
-                    title: &mut o.title,
+                    title: Some(&mut o.title),
                     accent: &mut o.accent_color,
                     scale: &mut o.scale,
                     opacity: &mut o.tile_opacity,
@@ -109,7 +121,16 @@ impl OverlayId {
             OverlayId::Duel => {
                 let o = &mut s.duel_overlay;
                 LookMut {
-                    title: &mut o.title,
+                    title: Some(&mut o.title),
+                    accent: &mut o.accent_color,
+                    scale: &mut o.scale,
+                    opacity: &mut o.tile_opacity,
+                }
+            }
+            OverlayId::Randomizer => {
+                let o = &mut s.randomizer_overlay;
+                LookMut {
+                    title: None,
                     accent: &mut o.accent_color,
                     scale: &mut o.scale,
                     opacity: &mut o.tile_opacity,
@@ -124,6 +145,15 @@ impl OverlayId {
             OverlayId::Streak => dbd_core::settings::DEFAULT_TITLE,
             OverlayId::Killer => dbd_core::settings::DEFAULT_KILLER_TITLE,
             OverlayId::Duel => dbd_core::settings::DEFAULT_DUEL_TITLE,
+            OverlayId::Randomizer => "",
+        }
+    }
+
+    /// Accent colour a fresh install shows.
+    fn default_accent(self) -> &'static str {
+        match self {
+            OverlayId::Randomizer => dbd_core::settings::DEFAULT_RANDOMIZER_ACCENT,
+            _ => dbd_core::settings::DEFAULT_ACCENT,
         }
     }
 
@@ -132,8 +162,10 @@ impl OverlayId {
     pub fn reset_look(self, s: &mut Settings) {
         let d = OverlaySettings::default();
         let look = self.look_mut(s);
-        *look.title = self.default_title().to_string();
-        *look.accent = d.accent_color;
+        if let Some(title) = look.title {
+            *title = self.default_title().to_string();
+        }
+        *look.accent = self.default_accent().to_string();
         *look.scale = d.scale;
         *look.opacity = d.tile_opacity;
     }
@@ -162,7 +194,7 @@ impl LookControls {
         let look = id.look(settings);
         let placeholder = id.default_title();
         let title_input =
-            cx.new(|cx| InputState::new(window, cx).default_value(look.title.clone()).placeholder(placeholder));
+            cx.new(|cx| InputState::new(window, cx).default_value(look.title.clone().unwrap_or_default()).placeholder(placeholder));
         let color_input =
             cx.new(|cx| InputState::new(window, cx).default_value(look.accent.clone()).placeholder("#E07A2C"));
         let accent = parse_hex_color(&look.accent).unwrap_or(0x00FBFF);
@@ -175,7 +207,11 @@ impl LookControls {
         subs.push(cx.subscribe_in(&title_input, window, move |this: &mut MainView, state, ev: &InputEvent, _w, cx| {
             if matches!(ev, InputEvent::Change) {
                 let text = state.read(cx).value().to_string();
-                this.model.read(cx).store.update_settings(|s| *id.look_mut(s).title = text);
+                this.model.read(cx).store.update_settings(|s| {
+                    if let Some(title) = id.look_mut(s).title {
+                        *title = text;
+                    }
+                });
             }
         }));
         // accent colour -> settings if it is a valid #RRGGBB
@@ -255,7 +291,7 @@ pub(super) fn swatches(
 }
 
 impl MainView {
-    /// Card "Text and color": title and accent colour of `id`.
+    /// Card "Text and color": title (if the overlay has one) and accent colour of `id`.
     pub(super) fn render_look_text_color(&mut self, id: OverlayId, snap: &dbd_core::Snapshot, cx: &mut Context<Self>) -> Div {
         let look = id.look(&snap.settings);
         let accent = parse_hex_color(&look.accent).unwrap_or(0x00FBFF);
@@ -271,13 +307,16 @@ impl MainView {
         let ctl_error = ctl.color_error.clone();
         let ctl = &self.looks[id.index()];
 
-        section("Text and color", "")
-            .child(setting_row(
-                "Title",
-                "Max. 24 characters",
-                div().w(px(260.)).child(Input::new(&ctl.title_input)),
-            ))
-            .child(divider())
+        let has_title = look.title.is_some();
+        section(if has_title { "Text and color" } else { "Color" }, "")
+            .when(has_title, |d| {
+                d.child(setting_row(
+                    "Title",
+                    "Max. 24 characters",
+                    div().w(px(260.)).child(Input::new(&ctl.title_input)),
+                ))
+                .child(divider())
+            })
             .child(setting_row(
                 "Accent color",
                 "",
@@ -300,11 +339,11 @@ impl MainView {
     }
 
     /// Card "Size and badges": scale and background opacity of `id`, plus the overlay specific
-    /// badge switches (`badges`).
-    pub(super) fn render_look_size(&mut self, id: OverlayId, snap: &dbd_core::Snapshot, badges: Div) -> Div {
+    /// badge switches (`badges`, `None` for an overlay without badges).
+    pub(super) fn render_look_size(&mut self, id: OverlayId, snap: &dbd_core::Snapshot, badges: Option<Div>) -> Div {
         let look = id.look(&snap.settings);
         let ctl = &self.looks[id.index()];
-        section("Size and badges", "")
+        section(if badges.is_some() { "Size and badges" } else { "Size" }, "")
             .child(setting_row(
                 "Scale",
                 &format!("{:.2}×", look.scale),
@@ -316,12 +355,7 @@ impl MainView {
                 &format!("{} %", (look.opacity * 100.0).round()),
                 div().w(px(260.)).child(Slider::new(&ctl.opacity_slider)),
             ))
-            .child(divider())
-            .child(setting_row(
-                "Visible badges",
-                "",
-                badges,
-            ))
+            .when_some(badges, |d, badges| d.child(divider()).child(setting_row("Visible badges", "", badges)))
     }
 
     /// Puts the values of the settings into the inputs of `id` (after a reset).
@@ -331,7 +365,7 @@ impl MainView {
         let ctl = &mut self.looks[id.index()];
         ctl.color_error = None;
         ctl.color_picker.update(cx, |p, cx| p.set_value(col(accent), window, cx));
-        ctl.title_input.update(cx, |st, cx| st.set_value(look.title.clone(), window, cx));
+        ctl.title_input.update(cx, |st, cx| st.set_value(look.title.clone().unwrap_or_default(), window, cx));
         ctl.color_input.update(cx, |st, cx| st.set_value(look.accent.clone(), window, cx));
         ctl.scale_slider.update(cx, |st, cx| st.set_value(look.scale as f32, window, cx));
         ctl.opacity_slider.update(cx, |st, cx| st.set_value(look.opacity as f32, window, cx));

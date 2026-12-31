@@ -68,6 +68,12 @@ pub enum Action {
     ToggleDuelOverlayLock,
     /// Show/hide the on-screen 1v1 timer overlay. Settings only.
     ToggleDuelOverlayVisible,
+    /// Killer randomizer: spins the cards to a random killer.
+    RandomizerSpin,
+    /// Lock/unlock the on-screen killer randomizer overlay. Settings only.
+    ToggleRandomizerOverlayLock,
+    /// Show/hide the on-screen killer randomizer overlay. Settings only.
+    ToggleRandomizerOverlayVisible,
 }
 
 /// The overlay an action belongs to (groups the hotkey list).
@@ -76,16 +82,19 @@ pub enum ActionGroup {
     Streak,
     Killer,
     Duel,
+    Randomizer,
 }
 
 impl ActionGroup {
-    pub const ALL: [ActionGroup; 3] = [ActionGroup::Streak, ActionGroup::Killer, ActionGroup::Duel];
+    pub const ALL: [ActionGroup; 4] =
+        [ActionGroup::Streak, ActionGroup::Killer, ActionGroup::Duel, ActionGroup::Randomizer];
 
     pub const fn display_name(self) -> &'static str {
         match self {
             ActionGroup::Streak => "Streak overlay",
             ActionGroup::Killer => "Killer streak overlay",
             ActionGroup::Duel => "1v1 timer overlay",
+            ActionGroup::Randomizer => "Killer randomizer overlay",
         }
     }
 }
@@ -112,6 +121,8 @@ pub enum SettingToggle {
     KillerOverlayVisible,
     DuelOverlayLock,
     DuelOverlayVisible,
+    RandomizerOverlayLock,
+    RandomizerOverlayVisible,
 }
 
 /// What kind of change an [`Action`] causes. Lets callers handle the families
@@ -128,13 +139,15 @@ pub enum ActionClass {
     KillerUndo,
     /// Operates the 1v1 timer.
     Duel(DuelAction),
+    /// Spins the killer randomizer.
+    RandomizerSpin,
     /// Only changes a setting.
     Setting(SettingToggle),
 }
 
 impl Action {
     /// All actions in display order (buttons, hotkey list in the settings).
-    pub const ALL: [Action; 24] = [
+    pub const ALL: [Action; 27] = [
         Action::Escape,
         Action::Death,
         Action::Undo,
@@ -159,6 +172,9 @@ impl Action {
         Action::DuelNewMatch,
         Action::ToggleDuelOverlayLock,
         Action::ToggleDuelOverlayVisible,
+        Action::RandomizerSpin,
+        Action::ToggleRandomizerOverlayLock,
+        Action::ToggleRandomizerOverlayVisible,
     ];
 
     /// Stable machine name (`"escape"`, `"streak_plus"`, …).
@@ -188,6 +204,9 @@ impl Action {
             Action::DuelNewMatch => "duel_new_match",
             Action::ToggleDuelOverlayLock => "toggle_duel_overlay_lock",
             Action::ToggleDuelOverlayVisible => "toggle_duel_overlay_visible",
+            Action::RandomizerSpin => "randomizer_spin",
+            Action::ToggleRandomizerOverlayLock => "toggle_randomizer_overlay_lock",
+            Action::ToggleRandomizerOverlayVisible => "toggle_randomizer_overlay_visible",
         }
     }
 
@@ -218,6 +237,9 @@ impl Action {
             Action::DuelNewMatch => "New match",
             Action::ToggleDuelOverlayLock => "Lock/unlock 1v1 overlay",
             Action::ToggleDuelOverlayVisible => "Show/hide 1v1 overlay",
+            Action::RandomizerSpin => "Spin killer",
+            Action::ToggleRandomizerOverlayLock => "Lock/unlock randomizer",
+            Action::ToggleRandomizerOverlayVisible => "Show/hide randomizer",
         }
     }
 
@@ -248,6 +270,9 @@ impl Action {
             | Action::DuelNewMatch
             | Action::ToggleDuelOverlayLock
             | Action::ToggleDuelOverlayVisible => ActionGroup::Duel,
+            Action::RandomizerSpin
+            | Action::ToggleRandomizerOverlayLock
+            | Action::ToggleRandomizerOverlayVisible => ActionGroup::Randomizer,
         }
     }
 
@@ -278,6 +303,9 @@ impl Action {
             Action::DuelNewMatch => ActionClass::Duel(DuelAction::NewMatch),
             Action::ToggleDuelOverlayLock => ActionClass::Setting(SettingToggle::DuelOverlayLock),
             Action::ToggleDuelOverlayVisible => ActionClass::Setting(SettingToggle::DuelOverlayVisible),
+            Action::RandomizerSpin => ActionClass::RandomizerSpin,
+            Action::ToggleRandomizerOverlayLock => ActionClass::Setting(SettingToggle::RandomizerOverlayLock),
+            Action::ToggleRandomizerOverlayVisible => ActionClass::Setting(SettingToggle::RandomizerOverlayVisible),
         }
     }
 
@@ -387,7 +415,10 @@ mod tests {
                 "duel_swap",
                 "duel_new_match",
                 "toggle_duel_overlay_lock",
-                "toggle_duel_overlay_visible"
+                "toggle_duel_overlay_visible",
+                "randomizer_spin",
+                "toggle_randomizer_overlay_lock",
+                "toggle_randomizer_overlay_visible"
             ]
         );
         let mut sorted = names.clone();
@@ -448,10 +479,10 @@ mod tests {
     }
 
     #[test]
-    fn groups_split_the_actions_in_three_blocks() {
+    fn groups_split_the_actions_in_blocks() {
         let count = |g: ActionGroup| Action::ALL.iter().filter(|a| a.group() == g).count();
-        assert_eq!((count(ActionGroup::Streak), count(ActionGroup::Killer), count(ActionGroup::Duel)), (8, 8, 8));
-        // grouped in `ALL`: all streak actions first, then the killer actions, then the duel actions
+        assert_eq!(ActionGroup::ALL.map(count), [8, 8, 8, 3]);
+        // grouped in `ALL`: all streak actions first, then killer, duel, randomizer
         let groups: Vec<_> = Action::ALL.iter().map(|a| a.group()).collect();
         let mut sorted = groups.clone();
         sorted.sort_by_key(|g| ActionGroup::ALL.iter().position(|x| x == g));

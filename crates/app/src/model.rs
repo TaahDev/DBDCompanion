@@ -53,6 +53,7 @@ fn lock_target(action: Action) -> Option<OverlayId> {
         Action::ToggleOverlayLock => Some(OverlayId::Streak),
         Action::ToggleKillerOverlayLock => Some(OverlayId::Killer),
         Action::ToggleDuelOverlayLock => Some(OverlayId::Duel),
+        Action::ToggleRandomizerOverlayLock => Some(OverlayId::Randomizer),
         _ => None,
     }
 }
@@ -230,6 +231,7 @@ impl AppModel {
                 t.set_locked(self.snapshot.settings.overlay.locked);
                 t.set_killer_locked(self.snapshot.settings.killer_overlay.locked);
                 t.set_duel_locked(self.snapshot.settings.duel_overlay.locked);
+                t.set_randomizer_locked(self.snapshot.settings.randomizer_overlay.locked);
             }
             self.apply_settings(cx);
         }
@@ -272,6 +274,8 @@ impl AppModel {
             self.active_overlay = id;
             self.active_shared.store(id.index(), Ordering::Relaxed);
             self.apply_overlay_windows(cx);
+            // the overlay that appears may have skipped frames while it was hidden
+            cx.notify();
         }
     }
 
@@ -322,6 +326,7 @@ impl AppModel {
             OverlayId::Streak => s.overlay.position = Some(pos),
             OverlayId::Killer => s.killer_overlay.position = Some(pos),
             OverlayId::Duel => s.duel_overlay.position = Some(pos),
+            OverlayId::Randomizer => s.randomizer_overlay.position = Some(pos),
         });
     }
 
@@ -606,7 +611,9 @@ impl AppModel {
     fn start_tray(&mut self, cx: &mut Context<Self>) {
         let (tx, rx) = async_channel::unbounded::<TrayCommand>();
         let s = &self.snapshot.settings;
-        match Tray::new(tx, s.overlay.locked, s.killer_overlay.locked, s.duel_overlay.locked) {
+        let locked =
+            [s.overlay.locked, s.killer_overlay.locked, s.duel_overlay.locked, s.randomizer_overlay.locked];
+        match Tray::new(tx, locked) {
             Ok(t) => {
                 log::info!("tray icon created");
                 self.tray = Some(t);
@@ -637,6 +644,9 @@ impl AppModel {
             }
             TrayCommand::ToggleDuelLock => {
                 apply_external(&self.store, &self.active_shared, Action::ToggleDuelOverlayLock)
+            }
+            TrayCommand::ToggleRandomizerLock => {
+                apply_external(&self.store, &self.active_shared, Action::ToggleRandomizerOverlayLock)
             }
             TrayCommand::Quit => self.quit(cx),
         }

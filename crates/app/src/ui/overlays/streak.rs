@@ -151,7 +151,7 @@ impl MainView {
             .flex_col()
             .gap_4()
             .child(self.render_look_text_color(OverlayId::Streak, snap, cx))
-            .child(self.render_look_size(OverlayId::Streak, snap, badges))
+            .child(self.render_look_size(OverlayId::Streak, snap, Some(badges)))
             .child(
                 div().flex().child(
                     Button::new("reset-appearance")

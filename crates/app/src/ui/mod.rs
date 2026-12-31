@@ -11,7 +11,7 @@ mod page_settings;
 pub mod widgets;
 
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use dbd_core::app_info;
 use gpui_kit::component::button::{Button, ButtonVariants};
@@ -70,7 +70,8 @@ impl Page {
     }
 
     /// Start page from `--tab` (see `main.rs`): 0 overlay, 1 obs, 2 hotkeys, 3 settings,
-    /// 4 info, 5 appearance, 6 killer overlay, 7 killer appearance, 8 1v1 timer, 9 1v1 appearance.
+    /// 4 info, 5 appearance, 6 killer overlay, 7 killer appearance, 8 1v1 timer, 9 1v1 appearance,
+    /// 10 killer randomizer, 11 randomizer appearance.
     fn from_start_index(i: u8) -> (Page, OverlaySection) {
         let first = Page::Overlay(OverlayId::ALL[0]);
         match i {
@@ -83,6 +84,8 @@ impl Page {
             7 => (Page::Overlay(OverlayId::Killer), OverlaySection::Appearance),
             8 => (Page::Overlay(OverlayId::Duel), OverlaySection::Control),
             9 => (Page::Overlay(OverlayId::Duel), OverlaySection::Appearance),
+            10 => (Page::Overlay(OverlayId::Randomizer), OverlaySection::Control),
+            11 => (Page::Overlay(OverlayId::Randomizer), OverlaySection::Appearance),
             _ => (first, OverlaySection::Control),
         }
     }
@@ -116,6 +119,8 @@ pub struct MainView {
     duel: DuelControls,
     /// A task redraws this window while the 1v1 timer runs and its page is open.
     duel_ticking: bool,
+    /// Start of the randomizer spin whose end already has a redraw scheduled.
+    spin_awaited: Option<Instant>,
     /// The counters of the "Numbers" cards, typed in by hand.
     numbers: NumberInputs,
     port_input: Entity<InputState>,
@@ -150,6 +155,7 @@ impl MainView {
             LookControls::new(OverlayId::Streak, &settings, window, cx, &mut subs),
             LookControls::new(OverlayId::Killer, &settings, window, cx, &mut subs),
             LookControls::new(OverlayId::Duel, &settings, window, cx, &mut subs),
+            LookControls::new(OverlayId::Randomizer, &settings, window, cx, &mut subs),
         ];
         let killer = KillerControls::new(&settings, window, cx, &mut subs);
         let duel = DuelControls::new(&settings, window, cx, &mut subs);
@@ -188,6 +194,7 @@ impl MainView {
             killer,
             duel,
             duel_ticking: false,
+            spin_awaited: None,
             numbers,
             port_input,
             token_input,

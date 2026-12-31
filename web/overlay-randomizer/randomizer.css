@@ -1,0 +1,77 @@
+/* Killer randomizer overlay: five killer cards and an arrow that points at the middle one from
+   above. Conservative CSS on purpose (OBS ships an older Chromium). The on-screen overlay
+   (crates/app/src/randomizer_reel.rs) mirrors the measurements. */
+
+.randomizer {
+  width: 680px;
+  height: 190px;
+}
+
+/* shows exactly five cards, the reel slides behind it */
+.window {
+  position: absolute;
+  left: 15px;
+  top: 26px;
+  width: 650px;
+  height: 156px;
+  overflow: hidden;
+}
+
+.reel {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 156px;
+  will-change: transform;
+}
+
+.killer-card {
+  -webkit-box-sizing: border-box;
+  box-sizing: border-box;
+  position: absolute;
+  top: 0;
+  width: 122px;
+  height: 156px;
+  border: 3px solid transparent;
+  border-radius: 12px;
+  background: rgba(14, 14, 18, 0.85); /* fallback */
+  background: rgba(var(--color-card-rgb, 14, 14, 18), var(--card-alpha, 0.85));
+  overflow: hidden;
+}
+
+.killer-card.is-winner {
+  border-color: var(--color-accent, #ff2d2d);
+}
+
+.killer-card img {
+  display: block;
+  width: 112px;
+  height: 112px;
+  margin: 4px auto 0;
+}
+
+.killer-card .name {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 9px;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 16px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.arrow {
+  position: absolute;
+  left: 320px;
+  top: 2px;
+  width: 40px;
+  height: 30px;
+  fill: var(--color-accent, #ff2d2d);
+  stroke: rgba(14, 14, 18, 0.9);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+}

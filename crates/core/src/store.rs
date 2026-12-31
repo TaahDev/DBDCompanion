@@ -39,9 +39,10 @@ use crate::duel::{Clock, DuelModel, DuelSnapshot};
 use crate::killer::{KillerSnapshot, KillerStats};
 use crate::model::Model;
 use crate::persist::StatsFile;
+use crate::randomizer::{RandomizerSnapshot, Rng};
 use crate::settings::Settings;
 use crate::stats::StatsState;
-use crate::view::{AppView, DuelOverlayView, KillerOverlayView, OverlayView};
+use crate::view::{AppView, DuelOverlayView, KillerOverlayView, OverlayView, RandomizerOverlayView};
 
 /// What a call changed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -89,6 +90,8 @@ pub struct Snapshot {
     pub killer: KillerSnapshot,
     /// 1v1 timer: the timer, the saved times and the series score.
     pub duel: DuelSnapshot,
+    /// Killer randomizer: the cards and the spin.
+    pub randomizer: RandomizerSnapshot,
 }
 
 impl Snapshot {
@@ -107,9 +110,19 @@ impl Snapshot {
         DuelOverlayView::new(&self.duel, &self.settings.duel_overlay)
     }
 
+    /// The data of the killer randomizer overlay (cards, spin + its look).
+    pub fn randomizer_view(&self) -> RandomizerOverlayView {
+        RandomizerOverlayView::new(&self.randomizer, &self.settings.randomizer_overlay)
+    }
+
     /// What the OBS server pushes: all views in one message.
     pub fn app_view(&self) -> AppView {
-        AppView { streak: self.overlay_view(), killer: self.killer_view(), duel: self.duel_view() }
+        AppView {
+            streak: self.overlay_view(),
+            killer: self.killer_view(),
+            duel: self.duel_view(),
+            randomizer: self.randomizer_view(),
+        }
     }
 }
 
@@ -132,6 +145,7 @@ impl State {
             last_action: self.model.last_action(),
             killer: self.model.killer().snapshot(),
             duel: self.model.duel().snapshot(),
+            randomizer: self.model.randomizer().clone(),
         }
     }
 
@@ -219,6 +233,11 @@ impl Store {
                 ActionClass::Duel(a) => {
                     Change { stats: st.model.duel_mut().apply(a, Clock::now()), settings: false }
                 }
+                ActionClass::RandomizerSpin => {
+                    let pool = st.settings.randomizer_overlay.enabled_killers();
+                    let spun = st.model.randomizer_mut().spin(Clock::now(), &pool, &mut Rng::from_entropy());
+                    Change { stats: spun, settings: false }
+                }
                 ActionClass::Setting(t) => {
                     let mut s = (*st.settings).clone();
                     match t {
@@ -232,6 +251,12 @@ impl Store {
                         }
                         SettingToggle::DuelOverlayLock => s.duel_overlay.locked = !s.duel_overlay.locked,
                         SettingToggle::DuelOverlayVisible => s.duel_overlay.visible = !s.duel_overlay.visible,
+                        SettingToggle::RandomizerOverlayLock => {
+                            s.randomizer_overlay.locked = !s.randomizer_overlay.locked;
+                        }
+                        SettingToggle::RandomizerOverlayVisible => {
+                            s.randomizer_overlay.visible = !s.randomizer_overlay.visible;
+                        }
                     }
                     st.settings = Arc::new(s);
                     Change { stats: false, settings: true }
@@ -722,6 +747,32 @@ mod tests {
         let st = s.settings();
         assert!(!st.duel_overlay.locked && st.duel_overlay.visible);
         assert!(st.overlay.locked && st.killer_overlay.locked, "the other overlays are untouched");
+    }
+
+    #[test]
+    fn randomizer_spins_once_at_a_time() {
+        let s = Store::default();
+        assert_eq!(s.apply(Action::RandomizerSpin), Change { stats: true, settings: false });
+        assert!(s.apply(Action::RandomizerSpin).is_none(), "already spinning");
+        let snap = s.snapshot();
+        assert!(snap.randomizer.is_spinning(std::time::Instant::now()));
+        assert_eq!(snap.killer.selected, "the-trapper", "the killer streak overlay is untouched");
+        s.apply(Action::ToggleRandomizerOverlayLock);
+        s.apply(Action::ToggleRandomizerOverlayVisible);
+        let st = s.settings();
+        assert!(!st.randomizer_overlay.locked && st.randomizer_overlay.visible);
+        assert!(st.duel_overlay.locked && !st.duel_overlay.visible);
+    }
+
+    #[test]
+    fn randomizer_spins_only_to_enabled_killers() {
+        let s = Store::default();
+        s.update_settings(|st| st.randomizer_overlay.set_all_killers(false));
+        assert!(s.apply(Action::RandomizerSpin).is_none(), "nothing to draw from");
+        s.update_settings(|st| st.randomizer_overlay.toggle_killer("the-nurse"));
+        assert!(s.apply(Action::RandomizerSpin).stats);
+        let r = s.snapshot().randomizer;
+        assert_eq!(r.reel()[r.target()].slug, "the-nurse");
     }
 
     #[test]

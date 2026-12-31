@@ -14,13 +14,14 @@ mod killer;
 mod look;
 mod numbers;
 mod obs;
+mod randomizer;
 mod streak;
 
 use std::sync::Arc;
 
 use dbd_core::{
     DUEL_OVERLAY_BASE_HEIGHT, DUEL_OVERLAY_BASE_WIDTH, KILLER_OVERLAY_BASE_HEIGHT, KILLER_OVERLAY_BASE_WIDTH,
-    Snapshot,
+    RANDOMIZER_OVERLAY_BASE_HEIGHT, RANDOMIZER_OVERLAY_BASE_WIDTH, Snapshot,
 };
 use gpui_kit::component::{Icon, IconName};
 use gpui_kit::prelude::*;
@@ -43,6 +44,7 @@ impl OverlayId {
             OverlayId::Streak => "Streak",
             OverlayId::Killer => "Killer Streak",
             OverlayId::Duel => "1v1 Timer",
+            OverlayId::Randomizer => "Killer Randomizer",
         }
     }
 
@@ -52,6 +54,7 @@ impl OverlayId {
             OverlayId::Streak => "streak",
             OverlayId::Killer => "killer-streak",
             OverlayId::Duel => "duel",
+            OverlayId::Randomizer => "randomizer",
         }
     }
 
@@ -61,6 +64,7 @@ impl OverlayId {
             OverlayId::Streak => (dbd_core::OVERLAY_BASE_WIDTH, dbd_core::OVERLAY_BASE_HEIGHT),
             OverlayId::Killer => (KILLER_OVERLAY_BASE_WIDTH, KILLER_OVERLAY_BASE_HEIGHT),
             OverlayId::Duel => (DUEL_OVERLAY_BASE_WIDTH, DUEL_OVERLAY_BASE_HEIGHT),
+            OverlayId::Randomizer => (RANDOMIZER_OVERLAY_BASE_WIDTH, RANDOMIZER_OVERLAY_BASE_HEIGHT),
         }
     }
 
@@ -110,7 +114,8 @@ pub fn overlay_icon(logo: &Arc<Image>, size: f32) -> Div {
 }
 
 /// Icon of an overlay for the sidebar and the page header: the app logo for the streak overlay,
-/// the portrait of the selected killer for the killer overlay, a stopwatch for the 1v1 timer.
+/// the portrait of the selected killer for the killer overlay, a stopwatch for the 1v1 timer,
+/// dice for the killer randomizer.
 pub fn icon_of_overlay(id: OverlayId, logo: &Arc<Image>, settings_killer: &str, size: f32) -> Div {
     match id {
         OverlayId::Streak => overlay_icon(logo, size),
@@ -118,14 +123,19 @@ pub fn icon_of_overlay(id: OverlayId, logo: &Arc<Image>, settings_killer: &str, 
             Some(portrait) => overlay_icon(&portrait, size),
             None => overlay_icon(logo, size),
         },
-        OverlayId::Duel => div()
-            .flex_none()
-            .size(px(size))
-            .flex()
-            .items_center()
-            .justify_center()
-            .child(svg().path("icons/timer.svg").flex_none().size(px(size * 0.7)).text_color(col(0xFFFFFF))),
+        OverlayId::Duel => svg_icon("icons/timer.svg", size),
+        OverlayId::Randomizer => svg_icon("icons/dices.svg", size),
     }
+}
+
+fn svg_icon(path: &'static str, size: f32) -> Div {
+    div()
+        .flex_none()
+        .size(px(size))
+        .flex()
+        .items_center()
+        .justify_center()
+        .child(svg().path(path).flex_none().size(px(size * 0.7)).text_color(col(0xFFFFFF)))
 }
 
 impl MainView {
@@ -137,6 +147,8 @@ impl MainView {
             (OverlayId::Killer, OverlaySection::Appearance) => self.render_killer_appearance(snap, cx),
             (OverlayId::Duel, OverlaySection::Control) => self.render_duel_control(snap, cx),
             (OverlayId::Duel, OverlaySection::Appearance) => self.render_duel_appearance(snap, cx),
+            (OverlayId::Randomizer, OverlaySection::Control) => self.render_randomizer_control(snap, cx),
+            (OverlayId::Randomizer, OverlaySection::Appearance) => self.render_randomizer_appearance(snap, cx),
             (_, OverlaySection::Obs) => self.render_overlay_obs(id, snap, cx),
         };
         div()
